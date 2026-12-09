@@ -11,8 +11,8 @@ import sys
 
 if getattr(getattr(sys, "implementation", None), "name", "") != "ironpython":
     raise ImportError(
-        "This adodbapi package (adodbapi-ironpython) runs only on IronPython 3.\n"
-        "On CPython, use the adodbapi that is included in pywin32:  pip install pywin32"
+        "This release of adodbapi (2.6.x, from PyPI) runs only on IronPython 3.\n"
+        "On CPython, adodbapi is included in pywin32:  pip install pywin32"
     )
 
 import time

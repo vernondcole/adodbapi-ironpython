@@ -1,12 +1,12 @@
-adodbapi-ironpython
-===================
+adodbapi
+========
 
 A Python DB-API 2.0 (PEP 249) module that makes it easy to use Microsoft ADO
 for connecting with databases and other data sources, for **IronPython 3**.
 
 .. important::
 
-   **This package is for IronPython only.**
+   **This package (adodbapi 2.6.x on PyPI) is for IronPython only.**
 
    On CPython, adodbapi is part of pywin32. Do not install this package on CPython;
    install pywin32 instead::
@@ -16,18 +16,37 @@ for connecting with databases and other data sources, for **IronPython 3**.
    Installing or importing this package on CPython stops with an error message
    that says the same.
 
-Home page: http://sourceforge.net/projects/adodbapi
+Which adodbapi?
+---------------
+
+adodbapi now comes in three lines, with separate version numbers:
+
+=========================  ==========  ===========================================
+Package                    Versions    For
+=========================  ==========  ===========================================
+``adodbapi`` (this page)   2.6.x       IronPython 3, using ADO through COM
+pywin32                    2.7 and up  CPython: adodbapi is included in pywin32
+``adodbapi-ironpython``    3.x         IronPython 3, using ADO.NET (planned)
+=========================  ==========  ===========================================
+
+The adodbapi included in pywin32 is not installed from this page: ``pip install pywin32``
+installs it, and pip keeps the two apart.
 
 Installation
 ------------
 
 * **IronPython 3.4 or higher, on Windows:** ::
 
-      ipy -m pip install adodbapi-ironpython
-
-  The package installs as ``adodbapi``, so programs use ``import adodbapi``.
+      ipy -m pip install adodbapi
 
 * **CPython:** install pywin32 (``pip install pywin32``), which includes adodbapi.
+
+Bug reports
+-----------
+
+* **IronPython:** https://github.com/vernondcole/adodbapi-ironpython/issues
+  (IronPython bug tracking has moved there from SourceForge.)
+* **CPython (pywin32):** https://github.com/mhammond/pywin32/issues
 
 Features
 --------
@@ -68,6 +87,8 @@ Release notes
 2.6.3
 ~~~~~
 
+* Published on PyPI as ``adodbapi`` (IronPython only); the copy in pywin32 continues as 2.7 and later.
+* IronPython bug tracking has moved to https://github.com/vernondcole/adodbapi-ironpython/issues
 * IronPython maintenance release, based on 2.6.2. IronPython support was removed from the
   copy of adodbapi in pywin32 (https://github.com/mhammond/pywin32/tree/main/adodbapi).
 * IronPython only: the CPython (pywin32) code, the Remote/Server (PyRO) modules and mxDateTime
@@ -138,15 +159,13 @@ LGPL, see http://www.opensource.org/licenses/lgpl-license.php
 Documentation
 -------------
 
+* Home page (older releases): http://sourceforge.net/projects/adodbapi
 * Look at quick_reference.md
 * PEP 249: https://peps.python.org/pep-0249/
 * Read the examples in the examples folder
 * and look at the test cases in the test folder.
 
-Bug reports
------------
+Mailing lists
+-------------
 
-The adodbapi mailing lists have been deactivated.
-
-* IronPython users: the bug tracker on sourceforge.net/projects/adodbapi is checked (infrequently).
-* CPython users: please use https://github.com/mhammond/pywin32/issues
+The adodbapi mailing lists have been deactivated. See "Bug reports" above.

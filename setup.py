@@ -1,15 +1,15 @@
 """adodbapi -- a pure Python PEP 249 DB-API package using Microsoft ADO
 
-This release (adodbapi-ironpython) runs only on IronPython 3.
-On CPython, use the adodbapi that is included in pywin32.
+This release (2.6.x) runs only on IronPython 3.
+On CPython, adodbapi is included in pywin32 (version 2.7 and later).
 """
 
 import sys
 
 if getattr(getattr(sys, "implementation", None), "name", "") != "ironpython":
     sys.exit(
-        "This adodbapi package (adodbapi-ironpython) runs only on IronPython 3.\n"
-        "On CPython, use the adodbapi that is included in pywin32:  pip install pywin32"
+        "This release of adodbapi (2.6.x, from PyPI) runs only on IronPython 3.\n"
+        "On CPython, adodbapi is included in pywin32:  pip install pywin32"
     )
 
 CLASSIFIERS = """\
@@ -26,13 +26,18 @@ Topic :: Software Development :: Libraries :: Python Modules
 Topic :: Database
 """
 
-NAME = "adodbapi-ironpython"
+NAME = "adodbapi"
 MAINTAINER = "Vernon Cole"
 MAINTAINER_EMAIL = "vernondcole@gmail.com"
 DESCRIPTION = (
-    """PEP 249 DB-API using Microsoft ADO, for IronPython 3 (CPython users: install pywin32)."""
+    """PEP 249 DB-API using Microsoft ADO, for IronPython 3. On CPython, adodbapi is part of pywin32."""
 )
 URL = "http://sourceforge.net/projects/adodbapi"
+PROJECT_URLS = [  # written to PKG-INFO by sdist_pkg_info_21 below
+    "Bug Tracker (IronPython), https://github.com/vernondcole/adodbapi-ironpython/issues",
+    "adodbapi in pywin32 (CPython), https://github.com/mhammond/pywin32/tree/main/adodbapi",
+    "Bug Tracker (CPython), https://github.com/mhammond/pywin32/issues",
+]
 LICENSE = "LGPL"
 CLASSIFIERS = filter(None, CLASSIFIERS.split("\n"))
 AUTHOR = "Henrik Ekelund, Vernon Cole, et.al."
@@ -64,7 +69,7 @@ def setup_package():
         """
 
         def run(self):
-            # PEP 625: the sdist is named adodbapi_ironpython-<version>.tar.gz
+            # PEP 625: the sdist is named <normalized name>-<version>.tar.gz
             self.distribution.get_fullname = lambda: "%s-%s" % (NAME.replace("-", "_"), VERSION)
             sdist.run(self)
 
@@ -85,6 +90,7 @@ def setup_package():
                 "Metadata-Version: 2.1" if h.startswith("Metadata-Version:") else h
                 for h in headers
             ]
+            headers += ["Project-URL: " + u for u in PROJECT_URLS]
             text = "\n".join(headers) + "\nDescription-Content-Type: text/x-rst\n\n"
             text += "\n".join(description or []).rstrip() + "\n"
             with open(pkg_info, "wb") as f:
@@ -120,7 +126,7 @@ if __name__ == "__main__":
     refused = BUILT_DISTRIBUTIONS.intersection(sys.argv[1:])
     if refused:
         sys.exit(
-            "adodbapi-ironpython is released as a source distribution only; %s is not supported.\n"
-            "Install it from source:  ipy -m pip install adodbapi-ironpython" % ", ".join(sorted(refused))
+            "adodbapi 2.6.x is released as a source distribution only; %s is not supported.\n"
+            "Install it from source:  ipy -m pip install adodbapi" % ", ".join(sorted(refused))
         )
     setup_package()
