@@ -46,6 +46,11 @@ notes for 2.6.3:
     copy of adodbapi in pywin32 (https://github.com/mhammond/pywin32/tree/main/adodbapi).
     Fixed: the 'getenv' connection string macro failed because 'os' was not imported.
     Fixed: setup.py could not read a double-quoted __version__.
+    Fixed for IronPython 3: it reports sys.platform as 'win32', not 'cli', so IronPython was not detected.
+    Fixed for IronPython 3: Command.Execute() needs Reference[object] for the rows-affected count.
+    Fixed for IronPython 3: binary parameters are passed as a .NET byte array,
+      and float subclasses as plain floats.
+    Tested with IronPython 3.4.2: adodbapitest.py, 64 tests passing against an Access database.
 notes for 2.6.2:
     The definitive source has been moved to https://github.com/mhammond/pywin32/tree/master/adodbapi.
     Remote has proven too hard to configure and test with Pyro4. I am moving it to unsupported status

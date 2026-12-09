@@ -196,6 +196,8 @@ def _configure_parameter(p, value, adotype, settings_known):
 
     if adotype in api.adoBinaryTypes:
         p.Size = len(value)
+        if api.onIronPython:  # IronPython 3 COM interop needs a .NET byte array
+            value = Array[Byte](list(value))
         p.AppendChunk(value)
 
     elif isinstance(value, StringTypes):  # v2.1 Jevon
@@ -250,6 +252,8 @@ def _configure_parameter(p, value, adotype, settings_known):
 
         # For any other type, set the value and let pythoncom do the right thing.
     else:
+        if api.onIronPython and isinstance(value, float) and type(value) is not float:
+            value = float(value)  # IronPython COM interop will not unwrap a float subclass
         p.Value = value
 
 
@@ -791,7 +795,7 @@ class Cursor(object):
         try:
             # ----- the actual SQL is executed here ---
             if api.onIronPython:
-                ra = Reference[int]()
+                ra = Reference[object]()  # IronPython 3 rejects Reference[int] here
                 recordset = self.cmd.Execute(ra)
                 count = ra.Value
             else:  # pywin32

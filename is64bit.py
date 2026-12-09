@@ -4,7 +4,7 @@ import sys
 
 
 def Python():
-    if sys.platform == "cli":  # IronPython
+    if (sys.platform == "cli" or getattr(getattr(sys, "implementation", None), "name", "") == "ironpython"):  # IronPython
         import System
 
         return System.IntPtr.Size == 8

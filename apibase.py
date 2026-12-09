@@ -16,7 +16,7 @@ from . import ado_consts as adc
 
 verbose = False  # debugging flag
 
-onIronPython = sys.platform == "cli"
+onIronPython = sys.platform == "cli" or getattr(getattr(sys, "implementation", None), "name", "") == "ironpython"
 if onIronPython:  # we need type definitions for odd data we may need to convert
     # noinspection PyUnresolvedReferences
     from System import DateTime, DBNull
