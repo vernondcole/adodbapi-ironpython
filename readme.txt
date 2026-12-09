@@ -41,6 +41,11 @@ or:
 or:
         adodbapi.apibase.variantConversions[adodbapi.ado_consts.adNumeric] = write_your_own_convertion_function
 		............
+notes for 2.6.3:
+    IronPython maintenance release, based on 2.6.2. IronPython support was removed from the
+    copy of adodbapi in pywin32 (https://github.com/mhammond/pywin32/tree/main/adodbapi).
+    Fixed: the 'getenv' connection string macro failed because 'os' was not imported.
+    Fixed: setup.py could not read a double-quoted __version__.
 notes for 2.6.2:
     The definitive source has been moved to https://github.com/mhammond/pywin32/tree/master/adodbapi.
     Remote has proven too hard to configure and test with Pyro4. I am moving it to unsupported status

@@ -28,7 +28,7 @@ or IronPython version 2.7 and later,
 or, after running through 2to3.py, CPython 3.4 or later.
 """
 
-__version__ = "2.6.2.0"
+__version__ = "2.6.3"
 version = "adodbapi v" + __version__
 
 import copy

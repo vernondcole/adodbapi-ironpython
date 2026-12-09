@@ -24,7 +24,7 @@ or IronPython version 2.6 and later,
 or, after running through 2to3.py, CPython 3.2 or later.
 """
 
-__version__ = "2.6.2.0"
+__version__ = "2.6.3"
 version = "adodbapi.server v" + __version__
 
 PYRO_HOST = "::0"  # '::0' or '0.0.0.0' means any network
