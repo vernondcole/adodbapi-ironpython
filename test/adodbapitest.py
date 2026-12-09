@@ -30,13 +30,6 @@ import string
 import sys
 import unittest
 
-try:
-    import win32com.client
-
-    win32 = True
-except ImportError:
-    win32 = False
-
 # run the configuration module.
 import adodbapitestconfig as config  # will set sys.path to find correct version of adodbapi
 
@@ -683,8 +676,6 @@ class CommonDBTests(unittest.TestCase):
     def testErrorConnect(self):
         conn = self.getConnection()
         kw = {}
-        if "proxy_host" in conn.kwargs:
-            kw["proxy_host"] = conn.kwargs["proxy_host"]
         conn.close()
         self.assertRaises(api.DatabaseError, self.db, "not a valid connect string", kw)
 
@@ -1530,37 +1521,6 @@ class TimeConverterInterfaceTest(unittest.TestCase):
         self.assertEqual(str(iso[:10]), "2003-05-02")
 
 
-if config.doMxDateTimeTest:
-    import mx.DateTime
-
-
-class TestMXDateTimeConverter(TimeConverterInterfaceTest):
-    def setUp(self):
-        self.tc = api.mxDateTimeConverter()
-
-    def testCOMDate(self):
-        t = mx.DateTime.DateTime(2002, 6, 28, 18, 15, 2)
-        cmd = self.tc.COMDate(t)
-        assert cmd == t.COMDate()
-
-    def testDateObjectFromCOMDate(self):
-        cmd = self.tc.DateObjectFromCOMDate(37435.7604282)
-        t = mx.DateTime.DateTime(2002, 6, 28, 18, 15, 0)
-        t2 = mx.DateTime.DateTime(2002, 6, 28, 18, 15, 2)
-        assert t2 > cmd > t
-
-    def testDate(self):
-        assert mx.DateTime.Date(1980, 11, 4) == self.tc.Date(1980, 11, 4)
-
-    def testTime(self):
-        assert mx.DateTime.Time(13, 11, 4) == self.tc.Time(13, 11, 4)
-
-    def testTimestamp(self):
-        t = mx.DateTime.DateTime(2002, 6, 28, 18, 15, 1)
-        obj = self.tc.Timestamp(2002, 6, 28, 18, 15, 1)
-        assert t == obj
-
-
 import time
 
 
@@ -1648,8 +1608,6 @@ class TestPythonDateTimeConverter(TimeConverterInterfaceTest):
 
 suites = []
 suites.append(unittest.makeSuite(TestPythonDateTimeConverter, "test"))
-if config.doMxDateTimeTest:
-    suites.append(unittest.makeSuite(TestMXDateTimeConverter, "test"))
 if config.doTimeTest:
     suites.append(unittest.makeSuite(TestPythonTimeConverter, "test"))
 
@@ -1685,7 +1643,6 @@ if __name__ == "__main__":
         if config.iterateOverTimeTests:
             for test, dateconverter, tag in (
                 (config.doTimeTest, api.pythonTimeConverter, "pythontime"),
-                (config.doMxDateTimeTest, api.mxDateTimeConverter, "mx"),
             ):
                 if test:
                     mysuite = copy.deepcopy(

@@ -2,7 +2,18 @@
 
 Copyright (C) 2002 Henrik Ekelund, version 2.1 by Vernon Cole
 * http://sourceforge.net/projects/adodbapi
+
+This package runs only on IronPython 3.
+On CPython, use the adodbapi that is included in pywin32.
 """
+
+import sys
+
+if getattr(getattr(sys, "implementation", None), "name", "") != "ironpython":
+    raise ImportError(
+        "This adodbapi package (adodbapi-ironpython) runs only on IronPython 3.\n"
+        "On CPython, use the adodbapi that is included in pywin32:  pip install pywin32"
+    )
 
 import time
 

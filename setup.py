@@ -1,35 +1,43 @@
 """adodbapi -- a pure Python PEP 249 DB-API package using Microsoft ADO
 
-Adodbapi can be run on CPython 3.5 and later.
-or IronPython version 2.6 and later (in theory, possibly no longer in practice!)
+This release (adodbapi-ironpython) runs only on IronPython 3.
+On CPython, use the adodbapi that is included in pywin32.
 """
+
+import sys
+
+if getattr(getattr(sys, "implementation", None), "name", "") != "ironpython":
+    sys.exit(
+        "This adodbapi package (adodbapi-ironpython) runs only on IronPython 3.\n"
+        "On CPython, use the adodbapi that is included in pywin32:  pip install pywin32"
+    )
 
 CLASSIFIERS = """\
 Development Status :: 5 - Production/Stable
 Intended Audience :: Developers
 License :: OSI Approved :: GNU Library or Lesser General Public License (LGPL)
 Operating System :: Microsoft :: Windows
-Operating System :: POSIX :: Linux
 Programming Language :: Python
 Programming Language :: Python :: 3
+Programming Language :: Python :: Implementation :: IronPython
 Programming Language :: SQL
 Topic :: Software Development
 Topic :: Software Development :: Libraries :: Python Modules
 Topic :: Database
 """
 
-NAME = "adodbapi"
+NAME = "adodbapi-ironpython"
 MAINTAINER = "Vernon Cole"
 MAINTAINER_EMAIL = "vernondcole@gmail.com"
 DESCRIPTION = (
-    """A pure Python package implementing PEP 249 DB-API using Microsoft ADO."""
+    """PEP 249 DB-API using Microsoft ADO, for IronPython 3 (CPython users: install pywin32)."""
 )
 URL = "http://sourceforge.net/projects/adodbapi"
 LICENSE = "LGPL"
 CLASSIFIERS = filter(None, CLASSIFIERS.split("\n"))
 AUTHOR = "Henrik Ekelund, Vernon Cole, et.al."
 AUTHOR_EMAIL = "vernondcole@gmail.com"
-PLATFORMS = ["Windows", "Linux"]
+PLATFORMS = ["Windows"]
 
 VERSION = None  # in case searching for version fails
 a = open("adodbapi.py")  # find the version string in the source code

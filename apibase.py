@@ -16,15 +16,12 @@ from . import ado_consts as adc
 
 verbose = False  # debugging flag
 
-onIronPython = sys.platform == "cli" or getattr(getattr(sys, "implementation", None), "name", "") == "ironpython"
-if onIronPython:  # we need type definitions for odd data we may need to convert
-    # noinspection PyUnresolvedReferences
-    from System import DateTime, DBNull
+onIronPython = True  # this package runs only on IronPython (checked in __init__.py)
+# we need type definitions for odd data we may need to convert
+# noinspection PyUnresolvedReferences
+from System import DateTime, DBNull
 
-    NullTypes = (type(None), DBNull)
-else:
-    DateTime = type(NotImplemented)  # should never be seen on win32
-    NullTypes = type(None)
+NullTypes = (type(None), DBNull)
 
 # --- define objects to smooth out Python3 <-> Python 2 differences
 unicodeType = str
@@ -241,38 +238,6 @@ class TimeConverter(object):  # this is a generic time converter skeleton
         return s
 
 
-# -- Optional: if mx extensions are installed you may use mxDateTime ----
-try:
-    import mx.DateTime
-
-    mxDateTime = True
-except:
-    mxDateTime = False
-if mxDateTime:
-
-    class mxDateTimeConverter(TimeConverter):  # used optionally if installed
-        def __init__(self):
-            TimeConverter.__init__(self)
-            self.types.add(type(mx.DateTime))
-
-        def DateObjectFromCOMDate(self, comDate):
-            return mx.DateTime.DateTimeFromCOMDate(comDate)
-
-        def Date(self, year, month, day):
-            return mx.DateTime.Date(year, month, day)
-
-        def Time(self, hour, minute, second):
-            return mx.DateTime.Time(hour, minute, second)
-
-        def Timestamp(self, year, month, day, hour, minute, second):
-            return mx.DateTime.Timestamp(year, month, day, hour, minute, second)
-
-else:
-
-    class mxDateTimeConverter(TimeConverter):
-        pass  # if no mx is installed
-
-
 class pythonDateTimeConverter(TimeConverter):  # standard since Python 2.3
     def __init__(self):
         TimeConverter.__init__(self)
@@ -469,11 +434,10 @@ def variantConvertDate(v):
 
 
 def cvtString(variant):  # use to get old action of adodbapi v1 if desired
-    if onIronPython:
-        try:
-            return variant.ToString()
-        except:
-            pass
+    try:
+        return variant.ToString()
+    except:
+        pass
     return str(variant)
 
 
@@ -574,8 +538,8 @@ variantConversions = MultiMap(
 )
 
 # # # # # classes to emulate the result of cursor.fetchxxx() as a sequence of sequences # # # # #
-# "an ENUM of how my low level records are laid out"
-RS_WIN_32, RS_ARRAY, RS_REMOTE = list(range(1, 4))
+# how my low level records are laid out: IronPython returns a two-dimensional array
+RS_ARRAY = 2
 
 
 class SQLrow(object):  # a single database row
@@ -591,14 +555,7 @@ class SQLrow(object):  # a single database row
             raise AttributeError('Unknown column name "{}"'.format(name))
 
     def _getValue(self, key):  # key must be an integer
-        if (
-            self.rows.recordset_format == RS_ARRAY
-        ):  # retrieve from two-dimensional array
-            v = self.rows.ado_results[key, self.index]
-        elif self.rows.recordset_format == RS_REMOTE:
-            v = self.rows.ado_results[self.index][key]
-        else:  # pywin32 - retrieve from tuple of tuples
-            v = self.rows.ado_results[key][self.index]
+        v = self.rows.ado_results[key, self.index]  # retrieve from two-dimensional array
         if self.rows.converters is NotImplemented:
             return v
         return convert_to_python(v, self.rows.converters[key])
@@ -687,12 +644,7 @@ class SQLrows(object):
                     j = self.columnNames[j.lower()]  # convert named column to numeric
                 except KeyError:
                     raise KeyError('adodbapi: no such column name as "%s"' % repr(j))
-            if self.recordset_format == RS_ARRAY:  # retrieve from two-dimensional array
-                v = self.ado_results[j, i]
-            elif self.recordset_format == RS_REMOTE:
-                v = self.ado_results[i][j]
-            else:  # pywin32 - retrieve from tuple of tuples
-                v = self.ado_results[j][i]
+            v = self.ado_results[j, i]  # retrieve from two-dimensional array
             if self.converters is NotImplemented:
                 return v
             return convert_to_python(v, self.converters[j])

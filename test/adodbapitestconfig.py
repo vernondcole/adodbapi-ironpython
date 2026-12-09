@@ -34,12 +34,11 @@ if "--help" in sys.argv:
         """Valid command-line switches are:
     --package - create a temporary test package, run 2to3 if needed.
     --all - run all possible tests
-    --time - loop over time format tests (including mxdatetime if present)
+    --time - loop over time format tests
     --nojet - do not test against an ACCESS database file
     --mssql - test against Microsoft SQL server
     --pg - test against PostgreSQL
     --mysql - test against MariaDB
-    --remote= - test unsing remote server at= (experimental) 
     """
     )
     exit()
@@ -65,14 +64,6 @@ else:
 if pth not in sys.path:
     #  look here _first_ to find modules
     sys.path.insert(1, pth)
-
-proxy_host = None
-for arg in sys.argv:
-    if arg.startswith("--remote="):
-        proxy_host = arg.split("=")[1]
-        import adodbapi.remote as remote
-
-        break
 
 
 # function to clean up the temporary folder -- calling program must run this function before exit.
@@ -112,24 +103,13 @@ iterateOverTimeTests = ("--time" in sys.argv or doAllTests) and onWindows
 # # start your environment setup here v v v
 SQL_HOST_NODE = "testsql.2txt.us,1430"
 
-try:  # If mx extensions are installed, use mxDateTime
-    import mx.DateTime
-
-    doMxDateTimeTest = True
-except:
-    doMxDateTimeTest = False  # Requires eGenixMXExtensions
-
 doTimeTest = True  # obsolete python time format
 
 if doAccessTest:
-    if proxy_host:  # determine the (probably remote) database file folder
-        c = {"macro_find_temp_test_path": ["mdb", mdb_name], "proxy_host": proxy_host}
-    else:
-        c = {"mdb": setuptestframework.makemdb(testfolder, mdb_name)}
+    c = {"mdb": setuptestframework.makemdb(testfolder, mdb_name)}
 
     # macro definition for keyword "provider"  using macro "is64bit" -- see documentation
     # is64bit will return true for 64 bit versions of Python, so the macro will select the ACE provider
-    # (If running a remote ADO service, this will test the 64-bitedness of the ADO server.)
     c["macro_is64bit"] = [
         "provider",
         "Microsoft.ACE.OLEDB.12.0",  # 64 bit provider
@@ -138,7 +118,7 @@ if doAccessTest:
     connStrAccess = "Provider=%(provider)s;Data Source=%(mdb)s"  # ;Mode=ReadWrite;Persist Security Info=False;Jet OLEDB:Bypass UserInfo Validation=True"
     print(
         "    ...Testing ACCESS connection to {} file...".format(
-            c.get("mdb", "remote .mdb")
+            c["mdb"]
         )
     )
     doAccessTest, connStrAccess, dbAccessconnect = tryconnection.try_connection(
@@ -155,8 +135,6 @@ if doSqlServerTest:
         "macro_auto_security": "security",
         "provider": "MSOLEDBSQL; MARS Connection=True",
     }
-    if proxy_host:
-        c["proxy_host"] = proxy_host
     connStr = "Provider=%(provider)s; Initial Catalog=%(database)s; Data Source=%(host)s; %(security)s;"
     print("    ...Testing MS-SQL login to {}...".format(c["host"]))
     (
@@ -174,8 +152,6 @@ if doMySqlTest:
         "port": "3330",  # note the nonstandard port for obfuscation
         "driver": "MySQL ODBC 5.1 Driver",
     }  # or _driver="MySQL ODBC 3.51 Driver
-    if proxy_host:
-        c["proxy_host"] = proxy_host
     c["macro_is64bit"] = [
         "provider",
         "Provider=MSDASQL;",
@@ -203,8 +179,6 @@ if doPostgresTest:
     ]
     # get driver from http://www.postgresql.org/ftp/odbc/versions/
     # test using positional and keyword arguments (bad example for real code)
-    if proxy_host:
-        kws["proxy_host"] = proxy_host
     print("    ...Testing PostgreSQL login to {}...".format(_computername))
     doPostgresTest, connStrPostgres, dbPostgresConnect = tryconnection.try_connection(
         verbose,

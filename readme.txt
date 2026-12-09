@@ -4,14 +4,17 @@ adodbapi
 
 A Python DB-API 2.0 (PEP-249) module that makes it easy to use Microsoft ADO 
 for connecting with databases and other data sources
-using either CPython or IronPython.
+using IronPython 3.
+
+This release (adodbapi-ironpython) runs only on IronPython. On CPython, adodbapi is
+included in pywin32: install it with "pip install pywin32".
 
 Home page: <http://sourceforge.net/projects/adodbapi>
 
 Features:
 * 100% DB-API 2.0 (PEP-249) compliant (including most extensions and recommendations).
 * Includes pyunit testcases that describe how to use the module.  
-* Fully implemented in Python. -- runs in Python 2.5+ Python 3.0+ and IronPython 2.6+
+* Fully implemented in Python. -- runs in IronPython 3.4+
 * Licensed under the LGPL license, which means that it can be used freely even in commercial programs subject to certain restrictions. 
 * The user can choose between paramstyles: 'qmark' 'named' 'format' 'pyformat' 'dynamic'
 * Supports data retrieval by column name e.g.:
@@ -20,10 +23,7 @@ Features:
 * Supports user-definable system-to-Python data conversion functions (selected by ADO data type, or by column)
 
 Prerequisites:
-* C Python 2.7 or 3.5 or higher
- and pywin32 (Mark Hammond's python for windows extensions.)
-or
- Iron Python 2.7 or higher.  (works in IPy2.0 for all data types except BUFFER)
+* IronPython 3.4 or higher, on Windows.
 
 Installation:
 * (C-Python on Windows): Install pywin32 ("pip install pywin32") which includes adodbapi.
@@ -46,6 +46,9 @@ notes for 2.6.3:
     copy of adodbapi in pywin32 (https://github.com/mhammond/pywin32/tree/main/adodbapi).
     Fixed: the 'getenv' connection string macro failed because 'os' was not imported.
     Fixed: setup.py could not read a double-quoted __version__.
+    IronPython only: the CPython (pywin32) code, the Remote/Server (PyRO) modules and mxDateTime
+      support have been removed. Installing or importing on CPython stops with a message to
+      install pywin32 instead.
     Fixed for IronPython 3: it reports sys.platform as 'win32', not 'cli', so IronPython was not detected.
     Fixed for IronPython 3: Command.Execute() needs Reference[object] for the rows-affected count.
     Fixed for IronPython 3: binary parameters are passed as a .NET byte array,

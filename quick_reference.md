@@ -5,7 +5,7 @@ Adodbapi quick reference
 Adodbapi is a Python DB-API 2.0 module that makes it easy to use
 Microsoft ADO
 for connecting with databases and other data sources
-using either CPython or IronPython.
+using IronPython 3. (On CPython, adodbapi is included in pywin32.)
 
 Source home page:
 <https://github.com/mhammond/pywin32/tree/master/adodbapi>
