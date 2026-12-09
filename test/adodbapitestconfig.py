@@ -37,7 +37,8 @@ if "--help" in sys.argv:
     --time - loop over time format tests
     --nojet - do not test against an ACCESS database file
     --odbc - use ODBC drivers (System.Data.Odbc) for the ACCESS and MS-SQL tests
-    --mssql - test against Microsoft SQL server
+    --mssql - test against Microsoft SQL server (the default when SQL Server LocalDB is installed)
+    --nomssql - do not test against Microsoft SQL server
     --pg - test against PostgreSQL
     --mysql - test against MariaDB
     """
@@ -106,6 +107,30 @@ iterateOverTimeTests = ("--time" in sys.argv or doAllTests) and onWindows
 # using Windows security. It is created if it does not exist.
 SQL_HOST_NODE = r"(localdb)\MSSQLLocalDB"
 SQL_ODBC_DRIVER = "ODBC Driver 17 for SQL Server"  # used with --odbc
+
+
+def localdb_installed():
+    """Is SQL Server LocalDB installed on this computer?"""
+    try:
+        import winreg
+
+        key = winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE,
+            r"SOFTWARE\Microsoft\Microsoft SQL Server Local DB\Installed Versions",
+        )
+        try:
+            return winreg.QueryInfoKey(key)[0] > 0
+        finally:
+            winreg.CloseKey(key)
+    except Exception:
+        return False
+
+
+# run the MS-SQL tests by default when the server is LocalDB and LocalDB is installed
+if not doSqlServerTest and SQL_HOST_NODE.lower().startswith("(localdb)"):
+    doSqlServerTest = localdb_installed()
+if "--nomssql" in sys.argv:
+    doSqlServerTest = False
 
 doTimeTest = True  # obsolete python time format
 

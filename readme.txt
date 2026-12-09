@@ -53,8 +53,9 @@ notes for 3.0:
     Changed: the "mode" connect keyword and defaultCursorLocation no longer do anything.
     Changed: description's display_size is None.
     Changed: uniqueidentifier (GUID) columns are returned as strings like "{71A4F49E-...}", as with ADO.
-    Test suite: "--mssql" now uses the "adotest" database on this computer's SQL Server LocalDB,
-      (localdb)\MSSQLLocalDB, with Windows security, and creates the database if needed.
+    Test suite: the MS-SQL tests now use the "adotest" database on this computer's SQL Server LocalDB,
+      (localdb)\MSSQLLocalDB, with Windows security, and create the database if needed.
+      They run by default when LocalDB is installed; "--nomssql" turns them off.
       test_adodbapi_dbapi20.py uses it too.
     Test suite: "--odbc" runs the Access and MS-SQL tests through ODBC drivers.
 notes for 2.6.3:
