@@ -1024,22 +1024,15 @@ class Cursor(object):
         if parameters is None:
             parameters = []
         provider = self.connection.data_provider
-        if provider is _ODBC:  # ODBC needs the call escape syntax
-            self.commandText = "{? = call %s(%s)}" % (
-                procname,
-                ", ".join(["?"] * len(parameters)),
-            )
-        else:
-            self.commandText = procname
+        self.commandText = procname
         self._new_command(command_type=CommandType.StoredProcedure)
 
         derived = False
-        if provider is _OLEDB:
-            try:  # ask the database for the procedure's parameters
-                provider.CommandBuilder.DeriveParameters(self.cmd)
-                derived = True
-            except Exception:
-                self.cmd.Parameters.Clear()
+        try:  # ask the database for the procedure's parameters, including OUTPUT ones
+            provider.CommandBuilder.DeriveParameters(self.cmd)
+            derived = True
+        except Exception:
+            self.cmd.Parameters.Clear()
         if derived:
             inputs = [
                 p
@@ -1061,6 +1054,14 @@ class Cursor(object):
             self.cmd.Parameters.Add(rv)
             for i, value in enumerate(parameters):
                 self.cmd.Parameters.Add(_make_parameter(provider, "p%i" % i, value))
+        if provider is _ODBC:  # ODBC calls a procedure with its escape syntax, one ? per parameter
+            has_return = any(
+                p.Direction == ParameterDirection.ReturnValue for p in self.cmd.Parameters
+            )
+            count = self.cmd.Parameters.Count - (1 if has_return else 0)
+            call = "%s(%s)" % (procname, ", ".join(["?"] * count)) if count else procname
+            self.cmd.CommandText = ("{? = call %s}" if has_return else "{call %s}") % call
+            self.commandText = self.cmd.CommandText
         if verbose > 2:
             print(
                 "Calling Stored Proc with Params=",

@@ -36,7 +36,7 @@ if "--help" in sys.argv:
     --all - run all possible tests
     --time - loop over time format tests
     --nojet - do not test against an ACCESS database file
-    --odbc - reach the ACCESS database file through its ODBC driver (System.Data.Odbc)
+    --odbc - use ODBC drivers (System.Data.Odbc) for the ACCESS and MS-SQL tests
     --mssql - test against Microsoft SQL server
     --pg - test against PostgreSQL
     --mysql - test against MariaDB
@@ -102,7 +102,10 @@ iterateOverTimeTests = ("--time" in sys.argv or doAllTests) and onWindows
 
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 # # start your environment setup here v v v
-SQL_HOST_NODE = "testsql.2txt.us,1430"
+# SQL Server: by default the "adotest" database on this computer's SQL Server LocalDB,
+# using Windows security. It is created if it does not exist.
+SQL_HOST_NODE = r"(localdb)\MSSQLLocalDB"
+SQL_ODBC_DRIVER = "ODBC Driver 17 for SQL Server"  # used with --odbc
 
 doTimeTest = True  # obsolete python time format
 
@@ -133,13 +136,22 @@ if doSqlServerTest:
     c = {
         "host": SQL_HOST_NODE,  # name of computer with SQL Server
         "database": "adotest",
-        "user": "adotestuser",  # None implies Windows security
-        "password": "Sq1234567",
+        "user": None,  # None implies Windows security
+        "password": None,
         # macro definition for keyword "security" using macro "auto_security"
         "macro_auto_security": "security",
         "provider": "MSOLEDBSQL; MARS Connection=True",
     }
+    if c["host"].lower().startswith("(localdb)"):
+        try:
+            setuptestframework.makelocaldb(c["host"], c["database"])
+        except adodbapi.Error as e:
+            print("    ...could not prepare LocalDB:", e.args[0])
     connStr = "Provider=%(provider)s; Initial Catalog=%(database)s; Data Source=%(host)s; %(security)s;"
+    if "--odbc" in sys.argv:
+        c["driver"] = SQL_ODBC_DRIVER
+        connStr = "Driver={%(driver)s};Server=%(host)s;Database=%(database)s;"
+        connStr += "Trusted_Connection=yes;" if not c["user"] else "Uid=%(user)s;Pwd=%(password)s;"
     print("    ...Testing MS-SQL login to {}...".format(c["host"]))
     (
         doSqlServerTest,

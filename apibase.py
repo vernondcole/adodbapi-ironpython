@@ -496,6 +496,14 @@ def cvtUnusual(variant):
     return variant  # cannot find conversion function -- just give the data to the user
 
 
+def cvtGuid(variant):
+    """A GUID as ADO returned it: a string like '{71A4F49E-39F3-42B1-A41E-48FF154996E6}'."""
+    try:
+        return variant.ToString("B").upper()  # a .NET System.Guid
+    except (AttributeError, TypeError):
+        return str(variant)
+
+
 def convert_to_python(variant, func):  # convert DB value into Python value
     if isinstance(variant, NullTypes):  # IronPython Null or None
         return None
@@ -536,6 +544,8 @@ variantConversions = MultiMap(
         adoRemainingTypes: cvtUnusual,
     }
 )
+# adoRemainingTypes also lists adGUID; set it separately, since dict order is not guaranteed in IronPython
+variantConversions[adc.adGUID] = cvtGuid
 
 # # # # # classes to emulate the result of cursor.fetchxxx() as a sequence of sequences # # # # #
 # how my low level records are laid out: IronPython returns a two-dimensional array

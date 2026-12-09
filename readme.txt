@@ -52,7 +52,11 @@ notes for 3.0:
       current result set (not an ADO Recordset), and cursor.cmd is the ADO.NET command.
     Changed: the "mode" connect keyword and defaultCursorLocation no longer do anything.
     Changed: description's display_size is None.
-    Test suite: "--odbc" runs the Access tests through the Access ODBC driver.
+    Changed: uniqueidentifier (GUID) columns are returned as strings like "{71A4F49E-...}", as with ADO.
+    Test suite: "--mssql" now uses the "adotest" database on this computer's SQL Server LocalDB,
+      (localdb)\MSSQLLocalDB, with Windows security, and creates the database if needed.
+      test_adodbapi_dbapi20.py uses it too.
+    Test suite: "--odbc" runs the Access and MS-SQL tests through ODBC drivers.
 notes for 2.6.3:
     IronPython maintenance release, based on 2.6.2. IronPython support was removed from the
     copy of adodbapi in pywin32 (https://github.com/mhammond/pywin32/tree/main/adodbapi).
