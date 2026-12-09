@@ -37,12 +37,12 @@ except:
 node = platform.node()
 
 conn_kws = {}
-host = "testsql.2txt.us,1430"  # if None, will use macro to fill in node name
+host = r"(localdb)\MSSQLLocalDB"  # if None, will use macro to fill in node name
 instance = r"%s\SQLEXPRESS"
 conn_kws["name"] = "adotest"
 
-conn_kws["user"] = "adotestuser"  # None implies Windows security
-conn_kws["password"] = "Sq1234567"
+conn_kws["user"] = None  # None implies Windows security
+conn_kws["password"] = None
 # macro definition for keyword "security" using macro "auto_security"
 conn_kws["macro_auto_security"] = "security"
 
@@ -55,6 +55,8 @@ conn_kws["provider"] = (
     "Provider=MSOLEDBSQL;DataTypeCompatibility=80;MARS Connection=True;"
 )
 connStr = "%(provider)s; %(security)s; Initial Catalog=%(name)s;Data Source=%(host)s"
+if host is not None and host.lower().startswith("(localdb)"):
+    setuptestframework.makelocaldb(host, conn_kws["name"])
 
 if onWindows and node != "z-PC":
     pass  # default should make a local SQL Server connection

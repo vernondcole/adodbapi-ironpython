@@ -36,7 +36,8 @@ if "--help" in sys.argv:
     --all - run all possible tests
     --time - loop over time format tests
     --nojet - do not test against an ACCESS database file
-    --mssql - test against Microsoft SQL server
+    --mssql - test against Microsoft SQL server (the default when SQL Server LocalDB is installed)
+    --nomssql - do not test against Microsoft SQL server
     --pg - test against PostgreSQL
     --mysql - test against MariaDB
     """
@@ -101,7 +102,33 @@ iterateOverTimeTests = ("--time" in sys.argv or doAllTests) and onWindows
 
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 # # start your environment setup here v v v
-SQL_HOST_NODE = "testsql.2txt.us,1430"
+# SQL Server: by default the "adotest" database on this computer's SQL Server LocalDB,
+# using Windows security. It is created if it does not exist.
+SQL_HOST_NODE = r"(localdb)\MSSQLLocalDB"
+
+
+def localdb_installed():
+    """Is SQL Server LocalDB installed on this computer?"""
+    try:
+        import winreg
+
+        key = winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE,
+            r"SOFTWARE\Microsoft\Microsoft SQL Server Local DB\Installed Versions",
+        )
+        try:
+            return winreg.QueryInfoKey(key)[0] > 0
+        finally:
+            winreg.CloseKey(key)
+    except Exception:
+        return False
+
+
+# run the MS-SQL tests by default when the server is LocalDB and LocalDB is installed
+if not doSqlServerTest and SQL_HOST_NODE.lower().startswith("(localdb)"):
+    doSqlServerTest = localdb_installed()
+if "--nomssql" in sys.argv:
+    doSqlServerTest = False
 
 doTimeTest = True  # obsolete python time format
 
@@ -129,12 +156,17 @@ if doSqlServerTest:
     c = {
         "host": SQL_HOST_NODE,  # name of computer with SQL Server
         "database": "adotest",
-        "user": "adotestuser",  # None implies Windows security
-        "password": "Sq1234567",
+        "user": None,  # None implies Windows security
+        "password": None,
         # macro definition for keyword "security" using macro "auto_security"
         "macro_auto_security": "security",
         "provider": "MSOLEDBSQL; MARS Connection=True",
     }
+    if c["host"].lower().startswith("(localdb)"):
+        try:
+            setuptestframework.makelocaldb(c["host"], c["database"])
+        except adodbapi.Error as e:
+            print("    ...could not prepare LocalDB:", e.args[0])
     connStr = "Provider=%(provider)s; Initial Catalog=%(database)s; Data Source=%(host)s; %(security)s;"
     print("    ...Testing MS-SQL login to {}...".format(c["host"]))
     (

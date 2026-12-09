@@ -71,6 +71,25 @@ def makeadopackage(testfolder):
         raise EnvironmentError("Connot find source of adodbapi to test.")
 
 
+def makelocaldb(server, database):
+    """Create the database on a SQL Server LocalDB instance if it does not exist yet."""
+    import adodbapi
+
+    conn = adodbapi.connect(
+        "Provider=MSOLEDBSQL;Data Source=%s;Integrated Security=SSPI;Initial Catalog=master"
+        % server,
+        autocommit=True,  # CREATE DATABASE cannot run inside a transaction
+    )
+    try:
+        crsr = conn.cursor()
+        crsr.execute("SELECT DB_ID(?)", [database])
+        if crsr.fetchone()[0] is None:
+            print("    ...Creating database %s on %s" % (database, server))
+            crsr.execute("CREATE DATABASE [%s]" % database.replace("]", "]]"))
+    finally:
+        conn.close()
+
+
 def makemdb(testfolder, mdb_name):
     # following setup code borrowed from pywin32 odbc test suite
     # kindly contributed by Frank Millman.

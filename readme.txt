@@ -51,6 +51,10 @@ notes for 2.6.3:
       install pywin32 instead.
     Integer parameters are now sent to ADO as numbers (Int32 or Int64), not as strings.
     Removed schema_table.py, which had not worked; use Connection.get_table_names().
+    Test suite: the MS-SQL tests now use the "adotest" database on this computer's SQL Server LocalDB,
+      (localdb)\MSSQLLocalDB, with Windows security, and create the database if needed.
+      They run by default when LocalDB is installed; "--nomssql" turns them off.
+      test_adodbapi_dbapi20.py uses it too.
     Fixed for IronPython 3: it reports sys.platform as 'win32', not 'cli', so IronPython was not detected.
     Fixed for IronPython 3: Command.Execute() needs Reference[object] for the rows-affected count.
     Fixed for IronPython 3: binary parameters are passed as a .NET byte array,
