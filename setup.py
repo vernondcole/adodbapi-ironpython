@@ -50,11 +50,48 @@ a.close()
 
 
 def setup_package():
+    import os
     from distutils.command.build_py import build_py
+    from distutils.command.sdist import sdist
     from distutils.core import setup
 
+    class sdist_pkg_info_21(sdist):
+        """Write PKG-INFO as metadata version 2.1, with the long description in its body.
+
+        distutils writes metadata 1.1, with the long description as an indented header,
+        and on Windows with CRLF line endings. PyPI's readers do not remove that
+        indentation, so the description would not render.
+        """
+
+        def run(self):
+            # PEP 625: the sdist is named adodbapi_ironpython-<version>.tar.gz
+            self.distribution.get_fullname = lambda: "%s-%s" % (NAME.replace("-", "_"), VERSION)
+            sdist.run(self)
+
+        def make_release_tree(self, base_dir, files):
+            sdist.make_release_tree(self, base_dir, files)
+            pkg_info = os.path.join(base_dir, "PKG-INFO")
+            with open(pkg_info, "rb") as f:
+                lines = f.read().decode("utf-8").replace("\r\n", "\n").split("\n")
+            headers, description = [], None
+            for line in lines:
+                if line.startswith("Description: "):
+                    description = [line[len("Description: ") :]]
+                elif description is not None and line.startswith(" " * 8):
+                    description.append(line[8:])
+                elif line:
+                    headers.append(line)
+            headers = [
+                "Metadata-Version: 2.1" if h.startswith("Metadata-Version:") else h
+                for h in headers
+            ]
+            text = "\n".join(headers) + "\nDescription-Content-Type: text/x-rst\n\n"
+            text += "\n".join(description or []).rstrip() + "\n"
+            with open(pkg_info, "wb") as f:
+                f.write(text.encode("utf-8"))
+
     setup(
-        cmdclass={"build_py": build_py},
+        cmdclass={"build_py": build_py, "sdist": sdist_pkg_info_21},
         name=NAME,
         maintainer=MAINTAINER,
         maintainer_email=MAINTAINER_EMAIL,
@@ -62,7 +99,7 @@ def setup_package():
         url=URL,
         keywords="database ado odbc dbapi db-api Microsoft SQL",
         ##        download_url=DOWNLOAD_URL,
-        long_description=open("README.txt").read(),
+        long_description=open("readme.txt").read().replace("\r\n", "\n"),  # IronPython keeps CRs
         license=LICENSE,
         classifiers=CLASSIFIERS,
         author=AUTHOR,
@@ -75,5 +112,15 @@ def setup_package():
     return
 
 
+# This package is released as a source distribution only: a wheel (or other built
+# distribution) would let pip install it on CPython without running the check above.
+BUILT_DISTRIBUTIONS = {"bdist", "bdist_wheel", "bdist_egg", "bdist_dumb", "bdist_msi", "bdist_wininst", "bdist_rpm"}
+
 if __name__ == "__main__":
+    refused = BUILT_DISTRIBUTIONS.intersection(sys.argv[1:])
+    if refused:
+        sys.exit(
+            "adodbapi-ironpython is released as a source distribution only; %s is not supported.\n"
+            "Install it from source:  ipy -m pip install adodbapi-ironpython" % ", ".join(sorted(refused))
+        )
     setup_package()
