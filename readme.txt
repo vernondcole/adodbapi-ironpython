@@ -49,6 +49,8 @@ notes for 2.6.3:
     IronPython only: the CPython (pywin32) code, the Remote/Server (PyRO) modules and mxDateTime
       support have been removed. Installing or importing on CPython stops with a message to
       install pywin32 instead.
+    Integer parameters are now sent to ADO as numbers (Int32 or Int64), not as strings.
+    Removed schema_table.py, which had not worked; use Connection.get_table_names().
     Fixed for IronPython 3: it reports sys.platform as 'win32', not 'cli', so IronPython was not detected.
     Fixed for IronPython 3: Command.Execute() needs Reference[object] for the rows-affected count.
     Fixed for IronPython 3: binary parameters are passed as a .NET byte array,

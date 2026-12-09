@@ -54,6 +54,8 @@ from System import (
     DateTime,
     DBNull,
     Decimal as SystemDecimal,
+    Int32,
+    Int64,
     Type,
 )
 
@@ -212,9 +214,15 @@ def _configure_parameter(p, value, adotype, settings_known):
             p.Value = s
             p.Size = len(s)
 
-    elif isinstance(value, longType):  # Iron Python Long
-        s = str(value)  # feature workaround for IPy 2.0
-        p.Value = s
+    elif isinstance(value, int) and not isinstance(value, bool):
+        # IronPython 3 COM interop only accepts ints held as .NET Int32, but large values,
+        # results of ** and int subclasses are held as BigInteger. Pass an explicit size.
+        if -(2**31) <= value < 2**31:
+            p.Value = Int32(value)
+        elif -(2**63) <= value < 2**63:
+            p.Value = Int64(value)
+        else:
+            p.Value = str(value)  # too big for 64 bits: let ADO convert the digits
 
     elif adotype == adc.adEmpty:  # ADO will not let you specify a null column
         p.Type = (
