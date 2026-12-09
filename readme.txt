@@ -41,6 +41,18 @@ or:
 or:
         adodbapi.apibase.variantConversions[adodbapi.ado_consts.adNumeric] = write_your_own_convertion_function
 		............
+notes for 3.0:
+    adodbapi now uses ADO.NET (System.Data) instead of ADO through COM.
+    OLE DB connection strings ("Provider=...") use System.Data.OleDb. ODBC connection strings
+      ("Driver=...", "DSN=...", or "Provider=MSDASQL;...") use System.Data.Odbc; the
+      "Provider=MSDASQL" part is removed, because ADO.NET does not support that provider.
+    Result sets are read completely when a query executes, as ADO client-side cursors did:
+      rowcount is exact, many cursors can be open on one connection, and nextset() works.
+    Changed: connection.connector is the OleDbConnection or OdbcConnection, cursor.rs is the
+      current result set (not an ADO Recordset), and cursor.cmd is the ADO.NET command.
+    Changed: the "mode" connect keyword and defaultCursorLocation no longer do anything.
+    Changed: description's display_size is None.
+    Test suite: "--odbc" runs the Access tests through the Access ODBC driver.
 notes for 2.6.3:
     IronPython maintenance release, based on 2.6.2. IronPython support was removed from the
     copy of adodbapi in pywin32 (https://github.com/mhammond/pywin32/tree/main/adodbapi).

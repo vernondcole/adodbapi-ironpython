@@ -36,6 +36,7 @@ if "--help" in sys.argv:
     --all - run all possible tests
     --time - loop over time format tests
     --nojet - do not test against an ACCESS database file
+    --odbc - reach the ACCESS database file through its ODBC driver (System.Data.Odbc)
     --mssql - test against Microsoft SQL server
     --pg - test against PostgreSQL
     --mysql - test against MariaDB
@@ -116,6 +117,9 @@ if doAccessTest:
         "Microsoft.Jet.OLEDB.4.0",
     ]  # 32 bit provider
     connStrAccess = "Provider=%(provider)s;Data Source=%(mdb)s"  # ;Mode=ReadWrite;Persist Security Info=False;Jet OLEDB:Bypass UserInfo Validation=True"
+    if "--odbc" in sys.argv:  # ExtendedAnsiSQL=1 lets the ODBC driver accept SQL-92 DDL, as OLE DB does
+        del c["macro_is64bit"]
+        connStrAccess = "Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=%(mdb)s;ExtendedAnsiSQL=1"
     print(
         "    ...Testing ACCESS connection to {} file...".format(
             c["mdb"]
