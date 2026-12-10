@@ -21,13 +21,13 @@ Which adodbapi?
 
 adodbapi now comes in three lines, with separate version numbers:
 
-=========================  ==========  ===========================================
+=========================  ==========  =========================================================
 Package                    Versions    For
-=========================  ==========  ===========================================
+=========================  ==========  =========================================================
 ``adodbapi`` (this page)   2.6.x       IronPython 3, using ADO through COM
 pywin32                    2.7 and up  CPython: adodbapi is included in pywin32
-``adodbapi-ironpython``    3.x         IronPython 3, using ADO.NET (planned)
-=========================  ==========  ===========================================
+``adodbapi-ironpython``    3.x         IronPython 3, using ADO.NET with OLE DB or ODBC (planned)
+=========================  ==========  =========================================================
 
 The adodbapi included in pywin32 is not installed from this page: ``pip install pywin32``
 installs it, and pip keeps the two apart.
