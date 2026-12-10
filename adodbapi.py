@@ -59,7 +59,7 @@ import clr
 clr.AddReference("System.Data")
 from System import Array, Byte, DateTime, DBNull, Enum, Int32, Int64
 from System import Decimal as SystemDecimal
-from System.Data import CommandType, IsolationLevel, ParameterDirection
+from System.Data import CommandType, ConnectionState, IsolationLevel, ParameterDirection
 from System.Data.Odbc import (
     OdbcCommand,
     OdbcCommandBuilder,
@@ -466,6 +466,10 @@ def _describe_columns(reader, provider):
     return columns
 
 
+class _DeadConnection(Exception):
+    """An ADO.NET connection that is no longer usable (for internal use in connect)."""
+
+
 # # # # # ----- the Class that defines a connection ----- # # # # #
 class Connection(object):
     # include connection attributes as class attributes required by api definition.
@@ -523,14 +527,70 @@ class Connection(object):
                 '%s attempting (%s): "%s"'
                 % (version, self.data_provider.name, provider_string)
             )
-        self.connector = self.data_provider.Connection(provider_string)
-        self.connector.Open()
+        self._autocommit = bool(kwargs.get("autocommit", False))
+        # A connection from the ADO.NET pool may already be dead (dropped by the server
+        # while it waited in the pool); some ODBC drivers do not report that to the pool.
+        # If so, clear the pool and connect once more.
+        for attempt in (1, 2):
+            self.connector = self.data_provider.Connection(provider_string)
+            self.connector.Open()
+            try:
+                self._initialize_connection(provider_string, kwargs)
+                break
+            except _DeadConnection as e:
+                if verbose:
+                    print("adodbapi: connection was dead (%s), reconnecting" % e.args[0])
+                try:
+                    self.connector.Close()
+                except Exception:
+                    pass
+                self.connector = None
+                try:
+                    self.data_provider.Connection.ReleaseObjectPool()
+                except Exception:
+                    pass
+                if attempt == 2:
+                    self._raiseConnectionError(
+                        api.OperationalError, "The connection failed: " + e.args[0]
+                    )
+        if "paramstyle" in kwargs:
+            self.paramstyle = kwargs["paramstyle"]  # let setattr do the error checking
+        self.messages = []
+        if verbose:
+            print("adodbapi New connection at %X" % id(self))
 
+    def _connection_is_dead(self, error):
+        """Did this error leave the ADO.NET connection unusable?"""
+        try:
+            if self.connector.State != ConnectionState.Open:
+                return True
+        except Exception:
+            return True
+        net = getattr(error, "clsException", error)  # IronPython: the .NET exception
+        try:
+            for record in net.Errors:  # OdbcException: SQLSTATE class 08 is a connection error
+                if str(record.SQLState).startswith("08"):
+                    return True
+        except Exception:
+            pass
+        return "connection has been disabled" in str(error).lower()
+
+    def _initialize_connection(self, provider_string, kwargs):
+        """Read the server's details and find out whether it supports transactions.
+
+        Raises _DeadConnection if the connection turns out to be unusable.
+        """
+        self.dbms_name = ""
+        self.dbms_version = ""
         try:
             info = self.connector.GetSchema("DataSourceInformation").Rows[0]
             self.dbms_name = str(info["DataSourceProductName"])
             self.dbms_version = str(info["DataSourceProductVersion"])
-        except Exception:
+        except Exception as e:
+            if self._connection_is_dead(e):
+                raise _DeadConnection(_error_text(e))
+            if verbose:
+                print("adodbapi: could not read DataSourceInformation:", _error_text(e))
             try:
                 self.dbms_version = str(self.connector.ServerVersion)
             except Exception:
@@ -544,15 +604,14 @@ class Connection(object):
             self.supportsTransactions = True
             if self._autocommit:
                 self._end_transaction(commit=False)
-        except Exception:
+        except Exception as e:
             self.transaction = None
+            if self._connection_is_dead(e):
+                raise _DeadConnection(_error_text(e))
+            if verbose:
+                print("adodbapi: transactions not supported:", _error_text(e))
             self.supportsTransactions = False
             self._autocommit = True
-        if "paramstyle" in kwargs:
-            self.paramstyle = kwargs["paramstyle"]  # let setattr do the error checking
-        self.messages = []
-        if verbose:
-            print("adodbapi New connection at %X" % id(self))
 
     def _begin_transaction(self):
         level = _ISOLATION_LEVELS.get(defaultIsolationLevel, IsolationLevel.ReadCommitted)
