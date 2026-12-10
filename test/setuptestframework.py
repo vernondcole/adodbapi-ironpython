@@ -1,15 +1,11 @@
-#!/usr/bin/python2
-# Configure this in order to run the testcases.
-"setuptestframework.py v 2.6.0.8"
+#!/usr/bin/env python
+"""Configure this in order to run the testcases."""
+
 import os
 import shutil
-import sys
 import tempfile
 
-try:
-    OSErrors = (WindowsError, OSError)
-except NameError:  # not running on Windows
-    OSErrors = OSError
+__version__ = "2.6.0.8"
 
 
 def maketemp():
@@ -22,7 +18,7 @@ def maketemp():
     return tempdir
 
 
-def _cleanup_function(testfolder, mdb_name):
+def cleanup(testfolder, mdb_name):
     try:
         os.unlink(os.path.join(testfolder, mdb_name))
     except:
@@ -32,10 +28,6 @@ def _cleanup_function(testfolder, mdb_name):
         print("   cleaned up folder", testfolder)
     except:
         pass  # test package not present
-
-
-def getcleanupfunction():
-    return _cleanup_function
 
 
 def find_ado_path():
@@ -51,24 +43,17 @@ def makeadopackage(testfolder):
     if os.path.exists(adoName):
         newpackage = os.path.join(testfolder, "adodbapi")
         try:
-            os.mkdir(newpackage)
-        except OSErrors:
+            os.makedirs(newpackage)
+        except OSError:
             print(
                 "*Note: temporary adodbapi package already exists: may be two versions running?"
             )
         for f in os.listdir(adoPath):
             if f.endswith(".py"):
                 shutil.copy(os.path.join(adoPath, f), newpackage)
-        if sys.version_info >= (3, 0):  # only when running Py3.n
-            save = sys.stdout
-            sys.stdout = None
-            from lib2to3.main import main  # use 2to3 to make test package
-
-            main("lib2to3.fixes", args=["-n", "-w", newpackage])
-            sys.stdout = save
         return testfolder
     else:
-        raise EnvironmentError("Connot find source of adodbapi to test.")
+        raise OSError("Cannot find source of adodbapi to test.")
 
 
 def makelocaldb(server, database):
@@ -99,21 +84,20 @@ def makemdb(testfolder, mdb_name):
     if os.path.isfile(_accessdatasource):
         print("using JET database=", _accessdatasource)
     else:
-        from System import Activator, Type  # IronPython
+        from System import Activator, Type  # IronPython: DAO through .NET COM interop
 
         # Create a brand-new database - what is the story with these?
         dbe = None
         for suffix in (".36", ".35", ".30"):
             try:
-                type = Type.GetTypeFromProgID("DAO.DBEngine" + suffix)
-                dbe = Activator.CreateInstance(type)
+                dbe = Activator.CreateInstance(Type.GetTypeFromProgID("DAO.DBEngine" + suffix))
                 break
             except:
                 pass
         if dbe:
             print("    ...Creating ACCESS db at " + _accessdatasource)
             newdb = dbe.CreateDatabase(
-                _accessdatasource, ";LANGID=0x0409;CP=1252;COUNTRY=0"
+                _accessdatasource, ";LANGID=0x0409;CP=1252;COUNTRY=0"  # dbLangGeneral
             )
             newdb.Close()
         else:
@@ -126,9 +110,3 @@ def makemdb(testfolder, mdb_name):
             shutil.copy(mdbName, _accessdatasource)
 
     return _accessdatasource
-
-
-if __name__ == "__main__":
-    print("Setting up a Jet database for testing...")
-    temp = maketemp()
-    makemdb(temp, "server_test.mdb")
