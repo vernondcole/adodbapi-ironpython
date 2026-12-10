@@ -105,7 +105,7 @@ def setup_package():
         url=URL,
         keywords="database ado odbc dbapi db-api Microsoft SQL",
         ##        download_url=DOWNLOAD_URL,
-        long_description=open("readme.txt").read().replace("\r\n", "\n"),  # IronPython keeps CRs
+        long_description=open("readme.rst").read().replace("\r\n", "\n"),  # IronPython keeps CRs
         license=LICENSE,
         classifiers=CLASSIFIERS,
         author=AUTHOR,
