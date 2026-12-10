@@ -38,6 +38,7 @@ version = "adodbapi v" + __version__
 
 import copy
 import datetime
+import warnings
 import decimal
 import os
 import re
@@ -538,18 +539,20 @@ class Connection(object):
                 self._initialize_connection(provider_string, kwargs)
                 break
             except _DeadConnection as e:
-                if verbose:
-                    print("adodbapi: connection was dead (%s), reconnecting" % e.args[0])
+                # Close only this connection: clearing the whole pool
+                # (ReleaseObjectPool) while other connections are open can crash
+                # a native ODBC driver.
                 try:
                     self.connector.Close()
                 except Exception:
                     pass
                 self.connector = None
-                try:
-                    self.data_provider.Connection.ReleaseObjectPool()
-                except Exception:
-                    pass
-                if attempt == 2:
+                if attempt == 1:
+                    warnings.warn(
+                        "adodbapi: the connection was dead (%s); reconnecting" % e.args[0],
+                        RuntimeWarning,
+                    )
+                else:
                     self._raiseConnectionError(
                         api.OperationalError, "The connection failed: " + e.args[0]
                     )

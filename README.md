@@ -114,7 +114,7 @@ Published on PyPI as `adodbapi-ironpython`. Code still imports it as `adodbapi`.
   This fixes SourceForge bug #21.
 * The fixes of 2.6.4 (SourceForge bugs #15, #17, #23, #25 and #27) are included.
 * If a connection taken from the ADO.NET connection pool turns out to be dead (dropped by the
-  server while it waited in the pool), `connect()` clears the pool and connects once more,
+  server while it waited in the pool), `connect()` closes it and connects once more (with a RuntimeWarning),
   and raises `OperationalError` with the real error if that fails too.
 * Changed: `connection.connector` is the OleDbConnection or OdbcConnection,
   `cursor.rs` is the current result set (not an ADO Recordset), and `cursor.cmd` is
