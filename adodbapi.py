@@ -27,7 +27,7 @@ This package runs only on IronPython 3.
 On CPython, use the adodbapi that is included in pywin32.
 """
 
-__version__ = "2.6.3"
+__version__ = "2.6.4"
 version = "adodbapi v" + __version__
 
 import copy
@@ -169,8 +169,16 @@ def format_parameters(ADOparameters, show_value=False):
         return "[]"
 
 
-def _configure_parameter(p, value, adotype, settings_known):
-    """Configure the given ADO Parameter 'p' with the Python 'value'."""
+def _configure_parameter(
+    p, value, adotype, settings_known, com_fractional_dates=False
+):
+    """Configure the given ADO Parameter 'p' with the Python 'value'.
+
+    com_fractional_dates: send datetimes that have a sub-second part as COM dates.
+    Jet/ACE (Access) needs this; it keeps the milliseconds of a COM date but rejects
+    text with a fractional part. Other providers round COM dates to whole seconds,
+    so they get the text instead.
+    """
 
     if adotype in api.adoBinaryTypes:
         p.Size = len(value)
@@ -187,6 +195,11 @@ def _configure_parameter(p, value, adotype, settings_known):
             p.Value = value  # dont limit if db column is numeric
         if L > 0:  # v2.1 Cole something does not like p.Size as Zero
             p.Size = L  # v2.1 Jevon
+        elif p.Type == adc.adBSTR:
+            # ADO sends an empty adBSTR as a single space (SourceForge bug #27).
+            # An adVarWChar of size 1 holding "" is sent as an empty string.
+            p.Type = adc.adVarWChar
+            p.Size = 1
 
     elif isinstance(value, decimal.Decimal):
         s = str(value)
@@ -211,6 +224,13 @@ def _configure_parameter(p, value, adotype, settings_known):
         else:  # probably a string
             # provide the date as a string in the format 'YYYY-MM-dd'
             s = dateconverter.DateObjectToIsoFormatString(value)
+            if "." in s[19:]:  # has milliseconds (SourceForge bug #17)
+                if com_fractional_dates and adotype in api.adoDateTimeTypes:
+                    p.Value = dateconverter.COMDate(value)
+                    return
+                # ADO cannot parse fractional seconds into an adDate parameter, so send
+                # the text and let the server convert it.
+                p.Type = adc.adVarWChar
             p.Value = s
             p.Size = len(s)
 
@@ -440,6 +460,9 @@ class Connection(object):
                     self._rollback()  # must clear any outstanding transactions
                 except:
                     pass
+                if not self._autocommit and not self.transaction_level:
+                    # turning autocommit off must start a transaction (SourceForge bug #25)
+                    self.transaction_level = self.connector.BeginTrans()
             return
         elif name == "paramstyle":
             if value not in api.accepted_paramstyles:
@@ -875,6 +898,8 @@ class Cursor(object):
 
     def _buildADOparameterList(self, parameters, sproc=False):
         self.parameters = parameters
+        dbms = (self.connection.dbms_name or "").lower()
+        self._com_fractional_dates = "jet" in dbms or "access" in dbms
         if parameters is None:
             parameters = []
 
@@ -895,7 +920,12 @@ class Cursor(object):
                     print("ADO Parameter Refresh failed")
                 pass
             else:
-                if len(parameters) != self.cmd.Parameters.Count - 1:
+                if self.cmd.Parameters.Count == 0:
+                    # Not even a return value: the procedure does not exist, or the user
+                    # may not execute it. Build our own list and let the server report
+                    # the real error (SourceForge bug #23).
+                    parameters_known = False
+                elif len(parameters) != self.cmd.Parameters.Count - 1:
                     raise api.ProgrammingError(
                         "You must supply %d parameters for this stored procedure"
                         % (self.cmd.Parameters.Count - 1)
@@ -908,7 +938,11 @@ class Cursor(object):
                         p = getIndexedValue(self.cmd.Parameters, i)
                         try:
                             _configure_parameter(
-                                p, parameters[pm_name], p.Type, parameters_known
+                                p,
+                                parameters[pm_name],
+                                p.Type,
+                                parameters_known,
+                                self._com_fractional_dates,
                             )
                         except Exception as e:
                             _message = (
@@ -932,7 +966,13 @@ class Cursor(object):
                             i += 1  # skip the extra
                             p = getIndexedValue(self.cmd.Parameters, i)
                         try:
-                            _configure_parameter(p, value, p.Type, parameters_known)
+                            _configure_parameter(
+                                p,
+                                value,
+                                p.Type,
+                                parameters_known,
+                                self._com_fractional_dates,
+                            )
                         except Exception as e:
                             _message = (
                                 "Error Converting Parameter %s: %s, %s <- %s\n"
@@ -957,7 +997,9 @@ class Cursor(object):
                         p = self.cmd.CreateParameter(
                             parm_name, adotype, adc.adParamInput
                         )
-                        _configure_parameter(p, elem, adotype, parameters_known)
+                        _configure_parameter(
+                            p, elem, adotype, parameters_known, self._com_fractional_dates
+                        )
                         try:
                             self.cmd.Parameters.Append(p)
                         except Exception as e:
@@ -983,7 +1025,9 @@ class Cursor(object):
                         p = self.cmd.CreateParameter(
                             name, adotype, adc.adParamInput
                         )  # Name, Type, Direction, Size, Value
-                        _configure_parameter(p, elem, adotype, parameters_known)
+                        _configure_parameter(
+                            p, elem, adotype, parameters_known, self._com_fractional_dates
+                        )
                         try:
                             self.cmd.Parameters.Append(p)
                         except Exception as e:

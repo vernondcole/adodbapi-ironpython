@@ -84,6 +84,24 @@ or::
 Release notes
 -------------
 
+2.6.4
+~~~~~
+
+Bug fixes from the old SourceForge tracker (https://sourceforge.net/p/adodbapi/bugs/):
+
+* #15: dates before 1899-12-30 were stored and read with the time of day subtracted
+  (1810-12-25 13:15:22 came back as 1810-12-24 10:44:38).
+* #17: a datetime parameter with a sub-second part raised "Application uses a value of the
+  wrong type". Milliseconds are now kept (SQL Server needs a datetime2 column for exact
+  milliseconds; its datetime type rounds to 1/300 second).
+* #23: callproc on a missing procedure, or one the user may not execute, raised "You must
+  supply -1 parameters" instead of the server's error.
+* #25: setting connection.autocommit = False did not begin a transaction, so commit() failed.
+* #27: an empty string parameter was stored as a single space.
+
+Not fixed: #21, reading datetime2 values keeps only milliseconds. ADO's COM date type holds
+no more; full precision is planned for adodbapi-ironpython 3.0 (ADO.NET).
+
 2.6.3
 ~~~~~
 
