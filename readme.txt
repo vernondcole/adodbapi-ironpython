@@ -6,6 +6,9 @@ A Python DB-API 2.0 (PEP-249) module that makes it easy to use Microsoft ADO
 for connecting with databases and other data sources
 using IronPython 3.
 
+It works with either kind of connection: an OLE DB provider, using the same
+"Provider=..." connection strings as ADO, or an ODBC driver ("Driver=..." or "DSN=...").
+
 This release (adodbapi-ironpython) runs only on IronPython. On CPython, adodbapi is
 included in pywin32: install it with "pip install pywin32".
 
@@ -43,6 +46,11 @@ or:
 		............
 notes for 3.0:
     adodbapi now uses ADO.NET (System.Data) instead of ADO through COM.
+    It works with either OLE DB providers or ODBC drivers, chosen by the connection string:
+      existing ADO connection strings ("Provider=...") keep working through
+      System.Data.OleDb, and ODBC connection strings ("Driver=...", "DSN=...") go straight to
+      System.Data.Odbc, with no ADO bridge in between. Both are tested with SQL Server
+      and Access; the test suite's "--odbc" option runs the same tests through ODBC.
     Bug fixes from the old SourceForge tracker (https://sourceforge.net/p/adodbapi/bugs/):
       #15 dates before 1899-12-30 lost their time of day; #17 datetime parameters with a
       sub-second part (full precision for SQL Server over OLE DB, milliseconds for Access over

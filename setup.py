@@ -30,7 +30,7 @@ NAME = "adodbapi-ironpython"
 MAINTAINER = "Vernon Cole"
 MAINTAINER_EMAIL = "vernondcole@gmail.com"
 DESCRIPTION = (
-    """PEP 249 DB-API using Microsoft ADO, for IronPython 3 (CPython users: install pywin32)."""
+    """PEP 249 DB-API for IronPython 3 over ADO.NET, using OLE DB or ODBC (CPython: use pywin32)."""
 )
 URL = "http://sourceforge.net/projects/adodbapi"
 LICENSE = "LGPL"
