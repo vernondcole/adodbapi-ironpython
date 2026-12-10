@@ -1161,6 +1161,67 @@ class CommonDBTests(unittest.TestCase):
             self.assertAlmostEqual(row.f, xf)
         self.helpRollbackTblTemp()
 
+    def helpDatetimeColumnType(self):
+        return "timestamp" if self.getEngine() == "PostgreSQL" else "datetime"
+
+    def testEmptyStringParameter(self):
+        # SourceForge bug #27: an empty string parameter was stored as a single space
+        self.helpForceDropOnTblTemp()
+        conn = self.getConnection()
+        with conn.cursor() as crsr:
+            crsr.execute(f"CREATE TABLE xx_{config.tmp} (fldId INTEGER, fldData VARCHAR(10))")
+            crsr.execute(f"INSERT INTO xx_{config.tmp} (fldId, fldData) VALUES (?, ?)", (1, ""))
+            crsr.execute(f"SELECT fldData FROM xx_{config.tmp}")
+            self.assertEqual(crsr.fetchone()[0], "")
+        self.helpRollbackTblTemp()
+
+    def testDateBefore1900(self):
+        # SourceForge bug #15: dates before 1899-12-30 had their time of day subtracted
+        value = datetime.datetime(1810, 12, 25, 13, 15, 22)
+        self.helpForceDropOnTblTemp()
+        conn = self.getConnection()
+        with conn.cursor() as crsr:
+            crsr.execute(
+                f"CREATE TABLE xx_{config.tmp} (fldId INTEGER, fldData {self.helpDatetimeColumnType()})"
+            )
+            crsr.execute(f"INSERT INTO xx_{config.tmp} (fldId, fldData) VALUES (?, ?)", (1, value))
+            crsr.execute(f"SELECT fldData FROM xx_{config.tmp}")
+            self.assertEqual(crsr.fetchone()[0], value)
+        self.helpRollbackTblTemp()
+
+    def testDatetimeParameterWithMilliseconds(self):
+        # SourceForge bug #17: a datetime parameter with a sub-second part
+        value = datetime.datetime(2014, 7, 10, 12, 34, 56, 789000)
+        self.helpForceDropOnTblTemp()
+        conn = self.getConnection()
+        with conn.cursor() as crsr:
+            crsr.execute(
+                f"CREATE TABLE xx_{config.tmp} (fldId INTEGER, fldData {self.helpDatetimeColumnType()})"
+            )
+            crsr.execute(f"INSERT INTO xx_{config.tmp} (fldId, fldData) VALUES (?, ?)", (1, value))
+            crsr.execute(f"SELECT fldData FROM xx_{config.tmp}")
+            got = crsr.fetchone()[0]
+            # column precision differs by engine and driver, from whole seconds up
+            self.assertLess(abs(got - value), datetime.timedelta(seconds=1))
+        self.helpRollbackTblTemp()
+
+    def testAutocommitOffStartsTransaction(self):
+        # SourceForge bug #25: setting autocommit = False did not begin a transaction
+        try:
+            conn = self.getAnotherConnection({"autocommit": True})
+        except NotImplementedError:
+            return  # should be "SKIP" for ACCESS
+        conn.autocommit = False
+        with conn.cursor() as crsr:
+            self.helpCreateAndPopulateTableTemp(crsr)
+            conn.commit()  # raised "No transaction is active"
+            crsr.execute(f"INSERT INTO xx_{config.tmp} (fldData) VALUES (100)")
+            conn.rollback()
+            crsr.execute(f"SELECT fldData FROM xx_{config.tmp}")
+            self.assertEqual(len(crsr.fetchall()), 9, "the INSERT should be rolled back")
+        conn.close()
+        self.helpRollbackTblTemp()
+
 
 class TestADOwithSQLServer(CommonDBTests):
     def setUp(self):
@@ -1191,6 +1252,29 @@ class TestADOwithSQLServer(CommonDBTests):
         if addkeys:
             keys.update(addkeys)
         return config.dbSqlServerconnect(*config.connStrSQLServer[0], **keys)
+
+    def testCallprocMissingProcedure(self):
+        # SourceForge bug #23: "You must supply -1 parameters" instead of the server's error
+        crsr = self.conn.cursor()
+        with self.assertRaises(api.DatabaseError) as cm:
+            crsr.callproc("dbo.sp_NoSuchProcedureForTesting", [1])
+        self.assertIn("sp_NoSuchProcedureForTesting", str(cm.exception))
+        self.assertNotIn("You must supply", str(cm.exception))
+
+    def testDatetime2FullPrecision(self):
+        # SourceForge bugs #17 and #21: microseconds survive a datetime2(7) round trip
+        value = datetime.datetime(2014, 7, 10, 12, 34, 56, 789123)
+        crsr = self.conn.cursor()
+        crsr.execute("CREATE TABLE #dt2 (d datetime2(7))")
+        crsr.execute("INSERT INTO #dt2 VALUES (?)", [value])
+        crsr.execute("SELECT d FROM #dt2")
+        got = crsr.fetchone()[0]
+        if "--odbc" in sys.argv:  # the SQL Server ODBC driver keeps milliseconds
+            self.assertEqual(got, value.replace(microsecond=789000))
+        else:
+            self.assertEqual(got, value)
+        crsr.execute("SELECT CAST('2014-08-23 10:11:12.1234567' AS datetime2(7))")
+        self.assertEqual(crsr.fetchone()[0], datetime.datetime(2014, 8, 23, 10, 11, 12, 123456))
 
     def testVariableReturningStoredProcedure(self):
         crsr = self.conn.cursor()
@@ -1604,6 +1688,23 @@ class TestPythonDateTimeConverter(TimeConverterInterfaceTest):
         t2 = datetime.datetime(2002, 6, 28, 18, 16, 1)
         obj = self.tc.Timestamp(2002, 6, 28, 18, 15, 2)
         assert t1 < obj < t2, obj
+
+
+    def testCOMDateBefore1900(self):
+        # SourceForge bug #15: before 1899-12-30 the time of day still counts forward
+        self.assertAlmostEqual(self.tc.COMDate(datetime.datetime(1899, 12, 29, 6, 0)), -1.25)
+        self.assertEqual(
+            self.tc.DateObjectFromCOMDate(-1.25), datetime.datetime(1899, 12, 29, 6, 0)
+        )
+
+    def testDotNetDateTimeKeepsMicroseconds(self):
+        # SourceForge bug #21: a .NET DateTime is read with its full precision
+        from System import DateTime
+
+        net = DateTime(2014, 8, 23, 10, 11, 12).AddTicks(1234567)
+        self.assertEqual(
+            self.tc.DateObjectFromCOMDate(net), datetime.datetime(2014, 8, 23, 10, 11, 12, 123456)
+        )
 
 
 suites = []

@@ -37,6 +37,7 @@ __version__ = "3.0"
 version = "adodbapi v" + __version__
 
 import copy
+import datetime
 import decimal
 import os
 import re
@@ -342,6 +343,16 @@ def _to_dotnet(value, adotype):
             return format(value, "f"), adc.adVarWChar, None, None
         return net, adc.adDecimal, precision, scale
 
+    if isinstance(value, datetime.datetime):
+        # Build the .NET DateTime directly: a COM date keeps only milliseconds, and SQL
+        # Server rounds a Date parameter to the whole second (SourceForge bugs #17, #21).
+        net = DateTime(
+            value.year, value.month, value.day, value.hour, value.minute, value.second
+        ).AddTicks(value.microsecond * 10)
+        if value.microsecond:
+            return net, adc.adDBTimeStamp, None, 7  # scale 7: 100 ns, DateTime's resolution
+        return net, adc.adDate, None, None
+
     if type(value) in dateconverter.types:
         return DateTime.FromOADate(dateconverter.COMDate(value)), adc.adDate, None, None
 
@@ -360,10 +371,17 @@ def _to_dotnet(value, adotype):
     return value, adotype, None, None
 
 
-def _make_parameter(provider, name, value):
-    """Create an input parameter for the Python value."""
+def _make_parameter(provider, name, value, jet=False):
+    """Create an input parameter for the Python value.
+
+    jet: the database is Jet/ACE (Access), which rejects fractional seconds in a
+    DBTimeStamp parameter but keeps milliseconds in a Date parameter.
+    """
     adotype = api.pyTypeToADOType(value)
     net_value, adotype, precision, scale = _to_dotnet(value, adotype)
+    if adotype == adc.adDBTimeStamp and precision is None:  # a datetime with a fraction
+        if jet and provider is _OLEDB:
+            adotype, scale = adc.adDate, None
     p = provider.Parameter()
     p.ParameterName = name
     p.Direction = ParameterDirection.Input
@@ -379,6 +397,8 @@ def _make_parameter(provider, name, value):
     if precision is not None:
         p.Precision = min(precision, 255)
         p.Scale = min(scale, 255)
+    elif scale is not None:  # fractional seconds of a timestamp
+        p.Scale = scale
     p.Value = net_value
     return p
 
@@ -476,6 +496,7 @@ class Connection(object):
         self.connection_string = ""
         self.cursors = weakref.WeakValueDictionary()
         self.dbms_name = ""
+        self._jet = False  # the database is Jet/ACE (Access)
         self.dbms_version = ""
         self.errorhandler = None  # use the standard error handler for this instance
         self.transaction_level = 0  # 0 == Not in a transaction, at the top level
@@ -514,6 +535,8 @@ class Connection(object):
                 self.dbms_version = str(self.connector.ServerVersion)
             except Exception:
                 pass
+        dbms = (self.dbms_name + " " + provider_string).lower()
+        self._jet = any(name in dbms for name in ("jet", "ace.oledb", "access"))
 
         self._autocommit = bool(kwargs.get("autocommit", False))
         try:  # find out whether the data source supports transactions
@@ -1030,7 +1053,9 @@ class Cursor(object):
         derived = False
         try:  # ask the database for the procedure's parameters, including OUTPUT ones
             provider.CommandBuilder.DeriveParameters(self.cmd)
-            derived = True
+            # Not even a return value: the procedure does not exist, or the user may not
+            # execute it. Let the server report the real error (SourceForge bug #23).
+            derived = self.cmd.Parameters.Count > 0
         except Exception:
             self.cmd.Parameters.Clear()
         if derived:
@@ -1053,7 +1078,9 @@ class Cursor(object):
             rv.Direction = ParameterDirection.ReturnValue
             self.cmd.Parameters.Add(rv)
             for i, value in enumerate(parameters):
-                self.cmd.Parameters.Add(_make_parameter(provider, "p%i" % i, value))
+                self.cmd.Parameters.Add(
+                    _make_parameter(provider, "p%i" % i, value, self.connection._jet)
+                )
         if provider is _ODBC:  # ODBC calls a procedure with its escape syntax, one ? per parameter
             has_return = any(
                 p.Direction == ParameterDirection.ReturnValue for p in self.cmd.Parameters
@@ -1093,7 +1120,7 @@ class Cursor(object):
             items = [("p%i" % i, value) for i, value in enumerate(parameters)]
         for name, value in items:
             try:
-                p = _make_parameter(provider, name, value)
+                p = _make_parameter(provider, name, value, self.connection._jet)
                 self.cmd.Parameters.Add(p)
             except Exception as e:
                 _message = "Error Building Parameter %s <- %s\n" % (name, repr(value))

@@ -43,6 +43,13 @@ or:
 		............
 notes for 3.0:
     adodbapi now uses ADO.NET (System.Data) instead of ADO through COM.
+    Bug fixes from the old SourceForge tracker (https://sourceforge.net/p/adodbapi/bugs/):
+      #15 dates before 1899-12-30 lost their time of day; #17 datetime parameters with a
+      sub-second part (full precision for SQL Server over OLE DB, milliseconds for Access over
+      OLE DB and for SQL Server over ODBC; the Access ODBC driver keeps whole seconds);
+      #21 datetime2 values were read with only milliseconds; #23 callproc on a missing
+      procedure hid the server's error; #25 autocommit = False did not begin a transaction;
+      #27 an empty string parameter was stored as a single space.
     OLE DB connection strings ("Provider=...") use System.Data.OleDb. ODBC connection strings
       ("Driver=...", "DSN=...", or "Provider=MSDASQL;...") use System.Data.Odbc; the
       "Provider=MSDASQL" part is removed, because ADO.NET does not support that provider.
