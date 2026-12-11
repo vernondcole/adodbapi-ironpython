@@ -123,6 +123,9 @@ Published on PyPI as `adodbapi-ironpython`. Code still imports it as `adodbapi`.
 * Changed: description's display_size is None.
 * uniqueidentifier (GUID) columns are returned as strings like `"{71A4F49E-...}"`, as with ADO.
 * Test suite: `--odbc` runs the Access and MS-SQL tests through ODBC drivers.
+* Known issue: with MySQL Connector/ODBC 26.x (64-bit), the IronPython process has been seen to
+  exit without an error message during MySQL work. Connector/ODBC 8.0 (8.0.33 64-bit, 8.0.46 32-bit)
+  works; use it until this is resolved.
 
 ### 2.6.4
 
