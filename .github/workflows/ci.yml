@@ -124,12 +124,9 @@ jobs:
 
       # ---------- Client drivers ----------
       - name: Install OLE DB and ODBC drivers
-        # MySQL Connector/ODBC comes from install-adodbapi-drivers.py (8.0.33 64-bit, 8.0.46 32-bit),
-        # not Chocolatey: see that script for why.
-        run: choco install msoledbsql psqlodbc -y --no-progress
+        run: choco install msoledbsql psqlodbc mysql.odbc -y --no-progress
 
-      # 64-bit: the ACE OLE DB provider for Access and MySQL Connector/ODBC 8.0.33.
-      # 32-bit: MySQL Connector/ODBC 8.0.46 (Jet ships with Windows).
+      # 64-bit: the ACE OLE DB provider for Access. 32-bit: MySQL Connector/ODBC (Jet ships with Windows).
       - name: Install ${{ matrix.bits }}-bit drivers Chocolatey lacks
         run: python adodbapi/.github/workflows/install-adodbapi-drivers.py ${{ matrix.bits }}
 

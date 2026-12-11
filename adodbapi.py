@@ -244,7 +244,21 @@ def _provider_errors(exc):
 
 def _error_text(exc):
     net = _net_exception(exc)
-    return str(getattr(net, "Message", exc))
+    text = str(getattr(net, "Message", exc) or "").strip()
+    if text:
+        return text
+    # Some drivers (the Access ODBC driver, for one) raise with an empty message:
+    # say what was raised, and the provider's error records.
+    parts = [type(net).__name__]
+    hresult = getattr(net, "HResult", None)
+    if hresult is not None:
+        parts.append("HResult 0x%08X" % (hresult & 0xFFFFFFFF))
+    for e in _provider_errors(exc):
+        parts.append(
+            "SQLState %s, native error %s: %s"
+            % (getattr(e, "SQLState", "?"), getattr(e, "NativeError", "?"), getattr(e, "Message", ""))
+        )
+    return "; ".join(parts)
 
 
 # -----------------  The .connect method -----------------
@@ -801,10 +815,10 @@ class Connection(object):
         return api.DatabaseError
 
     def __del__(self):
-        try:
-            self._closeAdoConnection()  # v2.1 Rose
-        except:
-            pass
+        # This runs on the .NET finalizer thread, at the same time as the program's own
+        # threads: calling into the driver from here (rollback, Close) can corrupt a
+        # driver that is busy on another connection, so only drop the reference.
+        # ADO.NET releases the connection itself.  Call close() to release it promptly.
         self.connector = None
 
     def __enter__(self):  # Connections are context managers
@@ -977,6 +991,7 @@ class Cursor(object):
         self.messages = []
         self.rs = None
         self._results = []
+        self._dispose_command()
         if not dont_tell_me:
             self.connection._i_am_closing(
                 self
@@ -988,13 +1003,29 @@ class Cursor(object):
             print("adodbapi Closed cursor at %X" % id(self))
 
     def __del__(self):
+        # On the .NET finalizer thread: drop the command without calling the driver
+        # (see Connection.__del__), then do the Python-side cleanup.
+        self.cmd = None
         try:
             self.close()
         except:
             pass
 
+    def _dispose_command(self):
+        """Release the last command's driver statement now, on this thread.
+
+        Left to the garbage collector, the statement is freed on the finalizer thread,
+        possibly while this connection is running another command, which some ODBC
+        drivers (MySQL Connector/ODBC) do not survive."""
+        cmd, self.cmd = self.cmd, None
+        if cmd is not None:
+            try:
+                cmd.Dispose()
+            except Exception:
+                pass
+
     def _new_command(self, command_type=CommandType.Text):
-        self.cmd = None
+        self._dispose_command()
         self.messages = []
 
         if self.connection is None:
