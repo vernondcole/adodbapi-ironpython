@@ -26,7 +26,7 @@ Package                    Versions    For
 =========================  ==========  =========================================================
 ``adodbapi`` (this page)   2.6.x       IronPython 3, using ADO through COM
 pywin32                    2.7 and up  CPython: adodbapi is included in pywin32
-``adodbapi-ironpython``    3.x         IronPython 3, using ADO.NET with OLE DB or ODBC (planned)
+``adodbapi-ironpython``    3.x         IronPython 3, using ADO.NET with OLE DB or ODBC
 =========================  ==========  =========================================================
 
 The adodbapi included in pywin32 is not installed from this page: ``pip install pywin32``
@@ -100,7 +100,7 @@ Bug fixes from the old SourceForge tracker (https://sourceforge.net/p/adodbapi/b
 * #27: an empty string parameter was stored as a single space.
 
 Not fixed: #21, reading datetime2 values keeps only milliseconds. ADO's COM date type holds
-no more; full precision is planned for adodbapi-ironpython 3.0 (ADO.NET).
+no more; adodbapi-ironpython 3.0 (ADO.NET) keeps full precision.
 
 2.6.3
 ~~~~~
