@@ -1,4 +1,13 @@
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    import adodbapi
+
+
 def try_connection(verbose, *args, **kwargs):
+    # Must lazy import to make sure we respect --package sys.path hack
     import adodbapi
 
     dbconnect = adodbapi.connect
@@ -11,7 +20,9 @@ def try_connection(verbose, *args, **kwargs):
     except adodbapi.DatabaseError as inst:
         print(inst.args[0])  # should be the error message
         print(f"***Failed getting connection using= {args!r} {kwargs!r}")
-        return False, (args, kwargs), None
+        # Note: For test typing purposes, pretend this method can't return None
+        # It'll rapidly fail elsewhere anyway
+        return False, (args, kwargs), cast("Callable[..., adodbapi.Connection]", None)
 
     print("  (successful)")
 

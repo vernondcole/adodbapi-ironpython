@@ -1,9 +1,11 @@
-# CI: the adodbapi tests on IronPython 3.4 (64-bit ipy.exe and 32-bit ipy32.exe) against
-# all four database engines: Microsoft SQL Server, PostgreSQL, MariaDB and Access (ACE/Jet).
-# Every server and driver is installed on the runner; adapted from pywin32's
-# .github/workflows/adodbapi_test.yaml.
+# CI:
+# - Ruff, mypy and pyright, adapted from pywin32's .github/workflows/main.yml.
+# - The adodbapi tests on CPython and IronPython, against all four
+#   database engines: Microsoft SQL Server, PostgreSQL, MariaDB and Access (ACE/Jet).
+#   Every server and driver is installed on the runner; adapted from pywin32's
+#   .github/workflows/adodbapi_test.yaml.
 #
-# CD: the source distribution is built with IronPython (setup.py stops on CPython) and
+# CD: the sdist and wheel are built with uv and
 # - published to PyPI when a version tag (v*) is pushed,
 # - published to TestPyPI when the workflow is run by hand with "testpypi" checked.
 # Both use PyPI trusted publishing, so no token is stored: the PyPI and TestPyPI projects
@@ -18,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       testpypi:
-        description: "Publish the built sdist to TestPyPI"
+        description: "Publish the built sdist and wheel to TestPyPI"
         type: boolean
         default: false
 
@@ -52,31 +54,80 @@ env:
   ADODBAPI_PG_PASSWORD: "12345678"
 
 jobs:
+  ruff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Installs the Ruff version from pyproject.toml's dependency-groups, and puts it on PATH
+      - name: Run Ruff linter
+        uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
+      - name: Run Ruff formatter
+        run: ruff format --check
+        if: ${{ !cancelled() }} # Show issues even if the previous steps failed. But still fail the job
+
+  type-checkers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # pyproject.toml's dependency markers pick the checker versions for this Python
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ matrix.python-version }}
+          activate-environment: true
+      - run: uv pip install --group=type-checkers
+
+      - run: mypy --python-version=${{ matrix.python-version }}
+      - run: pyright --pythonversion=${{ matrix.python-version }}
+        if: ${{ !cancelled() }} # Show issues even if the previous steps failed. But still fail the job
+
   test:
-    name: All engines, IronPython 3.4 ${{ matrix.bits }}-bit
+    name: All engines, ${{ matrix.python-version }} ${{ matrix.architecture }}
     runs-on: windows-2022
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+        architecture: [x64]
         include:
-          - bits: 64
-            ipy: ipy.exe
-            odbc-platform: 64-bit
-          - bits: 32
-            ipy: ipy32.exe
-            odbc-platform: 32-bit
+          # 32-bit for the oldest and newest CPython, since Access and MySQL use other drivers there
+          - python-version: "3.9"
+            architecture: x86
+          - python-version: "3.15"
+            architecture: x86
+          - python-version: IronPython 3.4
+            architecture: x64
+    env:
+      IRONPYTHON: ${{ startsWith(matrix.python-version, 'IronPython') }}
+      # The Python under test
+      PYTHON: ${{ startsWith(matrix.python-version, 'IronPython') && 'ipy.exe' || 'python' }}
+      BITS: ${{ matrix.architecture == 'x64' && '64' || '32' }}
     defaults:
       run:
         shell: pwsh
 
     steps:
-      # The tests find the package in the folder above the repository, so it must be named adodbapi.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # uv, with a Python of its own, builds the wheel and runs the driver install script
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Set up CPython
+        if: env.IRONPYTHON != 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          path: adodbapi
+          python-version: ${{ matrix.python-version }}
+          architecture: ${{ matrix.architecture }}
+          allow-prereleases: true
 
       - name: Install IronPython 3.4.2
+        if: env.IRONPYTHON == 'true'
         run: |
           $msi = Join-Path $env:RUNNER_TEMP "IronPython.msi"
           Invoke-WebRequest $env:IRONPYTHON_MSI_URL -OutFile $msi
@@ -86,8 +137,24 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "msiexec exit code $($p.ExitCode)" }
           "C:\Program Files\IronPython 3.4" >> $env:GITHUB_PATH
 
-      - name: Show IronPython
-        run: ${{ matrix.ipy }} -c "import sys; print(sys.version); print(sys.implementation.name)"
+      # Install the package itself, with its dependencies (pywin32 on CPython,
+      # importlib_metadata on IronPython), so adodbapi.__version__
+      # has metadata to read. The tests still put the repo root first on sys.path, to test that code.
+      - name: Install adodbapi
+        run: |
+          uv build --managed-python --wheel --out-dir dist
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $env:PYTHON -m pip --version
+          if ($LASTEXITCODE) { & $env:PYTHON -m ensurepip }
+          & $env:PYTHON -m pip install --disable-pip-version-check (Get-Item dist/*.whl).FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # Not on CPython: pywin32 releases still include their own copy of adodbapi in site-packages,
+      # which may be the one imported
+      - name: Show IronPython and the installed adodbapi version
+        if: env.IRONPYTHON == 'true'
+        working-directory: ${{ runner.temp }} # Not the repository, to import the installed package
+        run: ipy.exe -c "import sys, adodbapi; print(sys.version); print(sys.implementation.name); print(adodbapi.version)"
 
       # ---------- Database servers ----------
       # SQL Server setup fails on disks reporting a physical sector size over 4 KB, which
@@ -127,12 +194,12 @@ jobs:
         run: choco install msoledbsql psqlodbc mysql.odbc -y --no-progress
 
       # 64-bit: the ACE OLE DB provider for Access. 32-bit: MySQL Connector/ODBC (Jet ships with Windows).
-      - name: Install ${{ matrix.bits }}-bit drivers Chocolatey lacks
-        run: python adodbapi/.github/workflows/install-adodbapi-drivers.py ${{ matrix.bits }}
+      - name: Install ${{ env.BITS }}-bit drivers Chocolatey lacks
+        run: uv run --no-project --managed-python .github/workflows/install-adodbapi-drivers.py ${{ env.BITS }}
 
-      - name: Find installed ${{ matrix.odbc-platform }} ODBC driver names
+      - name: Find installed ${{ env.BITS }}-bit ODBC driver names
         run: |
-          $drivers = Get-OdbcDriver -Platform ${{ matrix.odbc-platform }}
+          $drivers = Get-OdbcDriver -Platform "$env:BITS-bit"
           $drivers | Sort-Object Name | Format-Table Name, Platform -AutoSize
           $mysql = ($drivers | Where-Object Name -like "MySQL ODBC * Unicode Driver" | Select-Object -First 1).Name
           $pg = ($drivers | Where-Object Name -like "PostgreSQL Unicode*" | Select-Object -First 1).Name
@@ -163,60 +230,47 @@ jobs:
 
       # ---------- Tests ----------
       - name: adodbapi unit tests, all engines
-        working-directory: adodbapi/test
-        run: ${{ matrix.ipy }} adodbapitest.py --all --strict
+        working-directory: test
+        run: ${{ env.PYTHON }} adodbapitest.py --all --strict
 
       - name: adodbapi unit tests from a temporary package copy (Access only)
+        # Run even if the previous unit tests failed, but only when the servers were set up.
         if: ${{ !cancelled() && steps.servers_ready.outcome == 'success' }}
-        working-directory: adodbapi/test
-        run: ${{ matrix.ipy }} adodbapitest.py --package --nomssql --strict
+        working-directory: test
+        run: ${{ env.PYTHON }} adodbapitest.py --package --nomssql --strict
 
       - name: DB-API 2.0 compliance tests (SQL Server)
+        # Run even if the previous unit tests failed, but only when the servers were set up.
         if: ${{ !cancelled() && steps.servers_ready.outcome == 'success' }}
-        working-directory: adodbapi/test
-        run: ${{ matrix.ipy }} test_adodbapi_dbapi20.py
+        working-directory: test
+        run: ${{ env.PYTHON }} test_adodbapi_dbapi20.py
 
   build:
-    name: Build sdist
-    needs: test
-    runs-on: windows-2022
-    defaults:
-      run:
-        shell: pwsh
+    name: Build sdist and wheel
+    needs: [ruff, type-checkers, test]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      - name: Install IronPython 3.4.2
-        run: |
-          $msi = Join-Path $env:RUNNER_TEMP "IronPython.msi"
-          Invoke-WebRequest $env:IRONPYTHON_MSI_URL -OutFile $msi
-          $hash = (Get-FileHash $msi -Algorithm SHA256).Hash
-          if ($hash -ne $env:IRONPYTHON_MSI_SHA256) { throw "IronPython.msi: SHA-256 $hash, expected $env:IRONPYTHON_MSI_SHA256" }
-          $p = Start-Process msiexec -ArgumentList "/i", "`"$msi`"", "/qn", "/norestart" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "msiexec exit code $($p.ExitCode)" }
-          "C:\Program Files\IronPython 3.4" >> $env:GITHUB_PATH
-
-      - name: Build the sdist with IronPython
-        run: |
-          ipy.exe setup.py sdist --formats=gztar --dist-dir dist
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-ChildItem dist
+      - run: uv build
 
       - name: On a version tag, check that it matches the package version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          $version = (ipy.exe setup.py --version | Select-Object -Last 1).Trim()
-          if ("v$version" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match __version__ $version" }
-          "Tag ${{ github.ref_name }} matches version $version"
+          version="$(uv version --short)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the version in pyproject.toml: $version"
+            exit 1
+          fi
+          echo "Tag $GITHUB_REF_NAME matches version $version"
 
       - name: twine check
-        run: |
-          python -m pip install --disable-pip-version-check twine
-          python -m twine check --strict dist/*
+        run: uvx twine check --strict dist/*
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sdist
+          name: dist
           path: dist/
 
   publish-pypi:
@@ -231,7 +285,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sdist
+          name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
@@ -247,7 +301,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sdist
+          name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:

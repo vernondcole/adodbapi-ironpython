@@ -1,8 +1,8 @@
-"""Installs the database drivers the adodbapi tests need for a 32- or 64-bit IronPython,
+"""Installs the database drivers the adodbapi tests need for a 32- or 64-bit Python,
 beyond those Chocolatey provides (MSOLEDBSQL, psqlODBC and the 64-bit MySQL Connector/ODBC).
 
-Usage: python install-adodbapi-drivers.py 32|64  (the bitness of the IronPython under test:
-ipy32.exe or ipy.exe; the CPython running this script may differ). Adapted from pywin32's
+Usage: python install-adodbapi-drivers.py 32|64  (the bitness of the CPython or IronPython under
+test; the CPython running this script may differ). Adapted from pywin32's
 .github/workflows/install-adodbapi-drivers.py.
 
 64-bit Python: the Access Database Engine 2016 redistributable (the ACE OLE DB provider),

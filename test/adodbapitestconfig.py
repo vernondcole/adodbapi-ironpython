@@ -12,19 +12,13 @@ import os
 import platform
 import random
 import sys
-from pathlib import Path
 
 import setuptestframework
 import tryconnection
 
-__version__ = "2.6.2.B00"
-version = f"{Path(__file__).name} v{__version__}"
-
-print("\nPython", sys.version)
-
 if "--help" in sys.argv:
     print(
-        """Valid command-line switches are:
+        r"""Valid command-line switches are:
     --package - create a temporary test package
     --all - run all possible tests
     --time - do time format test
@@ -43,7 +37,7 @@ if "--help" in sys.argv:
     ADODBAPI_PG_HOST, _PORT, _DATABASE, _USER, _PASSWORD, _DRIVER
     """
     )
-    exit()
+    sys.exit()
 
 # create a random name for temporary table names
 _alphabet = "PYFGCRLAOEUIDHTNSQJKXBMWVZ"  # why, yes, I (vernondcole) do happen to use a dvorak keyboard
@@ -57,23 +51,26 @@ if "--package" in sys.argv:
 else:
     #  use the adodbapi module in which this file appears
     pth = setuptestframework.find_ado_path()
-if pth not in sys.path:
-    #  look here _first_ to find modules
-    sys.path.insert(1, pth)
+# Look here _first_ to find modules, even if it's already on sys.path (eg: from an editable
+# install), so another copy in site-packages (such as the one older pywin32 releases include) isn't tested instead.
+if pth in sys.path:
+    sys.path.remove(pth)
+sys.path.insert(1, pth)
 
 import adodbapi  # will (hopefully) be imported using the "pth" discovered above
 from adodbapi import is64bit
 
-node = platform.node()
-print("node=%r, is64bit.os()=%r, is64bit.Python()=%r" % (node, is64bit.os(), is64bit.Python()))
 # show versions
+print(
+    f"sys.version={sys.version!r}, platform.node()={platform.node()!r}, "
+    + f"is64bit.os()={is64bit.os()!r}, is64bit.Python()={is64bit.Python()!r}"
+)
 print(adodbapi.version)
-print(version)
 
-verbose = False  # int or bool
+verbose: "int | bool" = False
 for a in sys.argv:
     if a.startswith("--verbose"):
-        arg = True
+        arg: "int | bool" = True
         try:
             arg = int(a.split("=")[1])
         except IndexError:
@@ -133,7 +130,7 @@ if "--nomssql" in sys.argv:
     doSqlServerTest = False
 
 if doAccessTest:
-    c = {
+    c: "dict[str, str | list[str] | None]" = {
         "mdb": setuptestframework.makemdb(testfolder, mdb_name),
         # macro definition for keyword "provider"  using macro "is64bit" -- see documentation
         # is64bit will return true for 64 bit versions of Python, so the macro will select the ACE provider
@@ -172,7 +169,9 @@ if doSqlServerTest:
         except adodbapi.Error as e:
             print("    ...could not prepare LocalDB:", e.args[0])
     connStr = "Provider=%(provider)s; Initial Catalog=%(database)s; Data Source=%(host)s; %(security)s;"
-    print("    ...Testing MS-SQL login to {}...".format(c["host"]))
+    print(
+        "    ...Testing MS-SQL login to {}...".format(c.get("host", "local SQLEXPRESS"))
+    )
     (
         doSqlServerTest,
         connStrSQLServer,

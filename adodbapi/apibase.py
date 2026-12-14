@@ -1,8 +1,8 @@
-"""adodbapi.apibase - A python DB API 2.0 (PEP 249) interface to Microsoft ADO
+"""adodbapi - A python DB API 2.0 (PEP 249) interface to Microsoft ADO
 
 Copyright (C) 2002 Henrik Ekelund, version 2.1 by Vernon Cole
-* http://sourceforge.net/projects/pywin32
-* http://sourceforge.net/projects/adodbapi
+* https://github.com/vernondcole/adodbapi-ironpython
+* https://sourceforge.net/projects/adodbapi
 """
 
 import datetime
@@ -10,35 +10,48 @@ import decimal
 import numbers
 import sys
 import time
+from abc import abstractmethod
+from collections.abc import Iterable, Mapping
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Dict,
+    List,
+    NoReturn,
+    Tuple,
+    Type,
+    overload,
+)
 
-# noinspection PyUnresolvedReferences
 from . import ado_consts as adc
+
+if TYPE_CHECKING:
+    # typing.Literal is new in Python 3.8, so not in IronPython 3.4
+    from typing import Literal
+
+    from .adodbapi import Connection, Cursor
+
+    ParamStyle = Literal["qmark", "named", "format", "pyformat", "dynamic"]
 
 verbose = False  # debugging flag
 
-onIronPython = True  # this package runs only on IronPython (checked in __init__.py)
-# we need type definitions for odd data we may need to convert
-# noinspection PyUnresolvedReferences
-from System import DateTime, DBNull
+if sys.implementation.name == "ironpython":
+    # we need type definitions for odd data we may need to convert
+    from System import DateTime, DBNull
 
-NullTypes = (type(None), DBNull)
-
-# --- define objects to smooth out Python3 <-> Python 2 differences
-unicodeType = str
-longType = int
-StringTypes = str
-makeByteBuffer = bytes
-memoryViewType = memoryview
-_BaseException = Exception
-
-try:  # jdhardy -- handle bytes under IronPython & Py3
-    bytes
-except NameError:
-    bytes = str  # define it for old Pythons
+    NullTypes: "tuple[type, ...]" = (type(None), DBNull)
+else:
+    NullTypes = (type(None),)
 
 
 # ------- Error handlers ------
-def standardErrorHandler(connection, cursor, errorclass, errorvalue):
+def standardErrorHandler(
+    connection: "Connection",
+    cursor: "Cursor | None",
+    errorclass: "Type[Error]",
+    errorvalue: object,
+) -> NoReturn:
     err = (errorclass, errorvalue)
     try:
         connection.messages.append(err)
@@ -52,8 +65,7 @@ def standardErrorHandler(connection, cursor, errorclass, errorvalue):
     raise errorclass(errorvalue)
 
 
-# Note: _BaseException is defined differently between Python 2 and 3
-class Error(_BaseException):
+class Error(Exception):
     pass  # Exception that is the base class of all other error
     # exceptions. You can use this to catch all errors with one
     # single 'except' statement. Warnings are not considered
@@ -62,7 +74,7 @@ class Error(_BaseException):
     # module exceptions).
 
 
-class Warning(_BaseException):
+class Warning(Exception):
     pass
 
 
@@ -105,8 +117,6 @@ class FetchFailedError(OperationalError):
     returned. (Non-standard, added especially for django)
     """
 
-    pass
-
 
 # # # # # ----- Type Objects and Constructors ----- # # # # #
 # Many databases need to have the input in a particular format for binding to an operation's input parameters.
@@ -130,40 +140,43 @@ class FetchFailedError(OperationalError):
 # Note: Usage of Unix ticks for database interfacing can cause troubles because of the limited date range they cover.
 
 
-# def Date(year,month,day):
-#     "This function constructs an object holding a date value. "
-#     return dateconverter.date(year,month,day)  #dateconverter.Date(year,month,day)
+# def Date(year, month, day):
+#     """This function constructs an object holding a date value."""
+#     return dateconverter.date(year, month, day)  # dateconverter.Date(...)
 #
-# def Time(hour,minute,second):
-#     "This function constructs an object holding a time value. "
-#     return dateconverter.time(hour, minute, second) # dateconverter.Time(hour,minute,second)
+# def Time(hour, minute, second):
+#     """This function constructs an object holding a time value."""
+#     return dateconverter.time(hour, minute, second)  # dateconverter.Time(...)
 #
-# def Timestamp(year,month,day,hour,minute,second):
-#     "This function constructs an object holding a time stamp value. "
-#     return dateconverter.datetime(year,month,day,hour,minute,second)
+# def Timestamp(year, month, day, hour, minute, second):
+#     """This function constructs an object holding a time stamp value."""
+#     return dateconverter.datetime(year, month, day, hour, minute, second)  # dateconverter.Timestamp(...)
 #
 # def DateFromTicks(ticks):
 #     """This function constructs an object holding a date value from the given ticks value
-#     (number of seconds since the epoch; see the documentation of the standard Python time module for details). """
+#     (number of seconds since the epoch; see the documentation of the standard Python time module for details).
+#     """
 #     return Date(*time.gmtime(ticks)[:3])
 #
 # def TimeFromTicks(ticks):
 #     """This function constructs an object holding a time value from the given ticks value
-#     (number of seconds since the epoch; see the documentation of the standard Python time module for details). """
+#     (number of seconds since the epoch; see the documentation of the standard Python time module for details).
+#     """
 #     return Time(*time.gmtime(ticks)[3:6])
 #
 # def TimestampFromTicks(ticks):
 #     """This function constructs an object holding a time stamp value from the given
 #     ticks value (number of seconds since the epoch;
-#     see the documentation of the standard Python time module for details). """
+#     see the documentation of the standard Python time module for details)."""
 #     return Timestamp(*time.gmtime(ticks)[:6])
 #
 # def Binary(aString):
-#     """This function constructs an object capable of holding a binary (long) string value. """
-#     b = makeByteBuffer(aString)
-#     return b
+#     """This function constructs an object capable of holding a binary (long) string value."""
+#     return bytes(aString)
+
+
 # -----     Time converters ----------------------------------------------
-class TimeConverter(object):  # this is a generic time converter skeleton
+class TimeConverter:  # this is a generic time converter skeleton
     def __init__(self):  # the details will be filled in by instances
         self._ordinal_1899_12_31 = datetime.date(1899, 12, 31).toordinal() - 1
         # Use cls.types to compare if an input parameter is a datetime
@@ -190,11 +203,8 @@ class TimeConverter(object):  # this is a generic time converter skeleton
         except:  # might be a tuple
             try:
                 return self.ComDateFromTuple(obj)
-            except:  # try an mxdate
-                try:
-                    return obj.COMDate()
-                except:
-                    raise ValueError('Cannot convert "%s" to COMdate.' % repr(obj))
+            except:
+                raise ValueError(f'Cannot convert "{obj!r}" to COMdate.')
 
     def ComDateFromTuple(self, t, microseconds=0):
         d = datetime.date(t[0], t[1], t[2])
@@ -207,50 +217,49 @@ class TimeConverter(object):  # this is a generic time converter skeleton
             return integerPart - fractPart
         return integerPart + fractPart
 
-    def DateObjectFromCOMDate(self, comDate):
-        "Returns an object of the wanted type from a ComDate"
-        raise NotImplementedError  # "Abstract class"
+    @abstractmethod
+    def DateObjectFromCOMDate(self, comDate) -> "datetime.datetime | time.struct_time":
+        """Returns an object of the wanted type from a ComDate"""
+        raise NotImplementedError
 
-    def Date(self, year, month, day):
-        "This function constructs an object holding a date value."
-        raise NotImplementedError  # "Abstract class"
+    @abstractmethod
+    def Date(self, year, month, day) -> "datetime.date | time.struct_time":
+        """This function constructs an object holding a date value."""
+        raise NotImplementedError
 
-    def Time(self, hour, minute, second):
-        "This function constructs an object holding a time value."
-        raise NotImplementedError  # "Abstract class"
+    @abstractmethod
+    def Time(self, hour, minute, second) -> "datetime.time | time.struct_time":
+        """This function constructs an object holding a time value."""
+        raise NotImplementedError
 
-    def Timestamp(self, year, month, day, hour, minute, second):
-        "This function constructs an object holding a time stamp value."
-        raise NotImplementedError  # "Abstract class"
-        # all purpose date to ISO format converter
+    @abstractmethod
+    def Timestamp(
+        self, year, month, day, hour, minute, second
+    ) -> "datetime.datetime | time.struct_time":
+        """This function constructs an object holding a time stamp value."""
+        raise NotImplementedError
 
+    # All purpose date to ISO format converter
     def DateObjectToIsoFormatString(self, obj):
-        "This function should return a string in the format 'YYYY-MM-dd HH:MM:SS.mmm' (.mmm optional)"
+        """This function should return a string in the format 'YYYY-MM-dd HH:MM:SS.mmm' (.mmm optional)"""
         try:  # most likely, a datetime.datetime
             s = obj.isoformat(" ")
             if isinstance(obj, datetime.datetime) and obj.microsecond:
                 # Providers reject six decimal places, and ADO keeps only milliseconds.
-                s = obj.replace(microsecond=0).isoformat(" ") + ".%03d" % (
-                    obj.microsecond // 1000
-                )
+                milliseconds = obj.microsecond // 1000
+                s = obj.replace(microsecond=0).isoformat(" ") + f".{milliseconds:03d}"
         except (TypeError, AttributeError):
             if isinstance(obj, datetime.date):
                 s = obj.isoformat() + " 00:00:00"  # return exact midnight
             else:
-                try:  # maybe it has a strftime method, like mx
-                    s = obj.strftime("%Y-%m-%d %H:%M:%S")
-                except AttributeError:
-                    try:  # but may be time.struct_time
-                        s = time.strftime("%Y-%m-%d %H:%M:%S", obj)
-                    except:
-                        raise ValueError('Cannot convert "%s" to isoformat' % repr(obj))
+                try:  # but may be time.struct_time
+                    s = time.strftime("%Y-%m-%d %H:%M:%S", obj)
+                except:
+                    raise ValueError(f'Cannot convert "{obj!r}" to isoformat')
         return s
 
 
 class pythonDateTimeConverter(TimeConverter):  # standard since Python 2.3
-    def __init__(self):
-        TimeConverter.__init__(self)
-
     def DateObjectFromCOMDate(self, comDate):
         if isinstance(comDate, datetime.datetime):
             odn = comDate.toordinal()
@@ -258,7 +267,8 @@ class pythonDateTimeConverter(TimeConverter):  # standard since Python 2.3
             new = datetime.datetime.combine(datetime.datetime.fromordinal(odn), tim)
             return new
             # return comDate.replace(tzinfo=None) # make non aware
-        elif isinstance(comDate, DateTime):  # IronPython clr Date/Time: convert directly
+        elif sys.implementation.name == "ironpython" and isinstance(comDate, DateTime):
+            # IronPython clr Date/Time: convert directly
             return datetime.datetime(
                 comDate.Year,
                 comDate.Month,
@@ -293,16 +303,14 @@ class pythonDateTimeConverter(TimeConverter):  # standard since Python 2.3
 
 
 class pythonTimeConverter(TimeConverter):  # the old, ?nix type date and time
-    def __init__(self):  # caution: this Class gets confised by timezones and DST
+    def __init__(self):  # caution: this Class gets confused by timezones and DST
         TimeConverter.__init__(self)
         self.types.add(time.struct_time)
 
     def DateObjectFromCOMDate(self, comDate):
-        "Returns ticks since 1970"
+        """Returns ticks since 1970"""
         if isinstance(comDate, datetime.datetime):
             return comDate.timetuple()
-        elif isinstance(comDate, DateTime):  # ironPython clr date/time
-            fcomDate = comDate.ToOADate()
         else:
             fcomDate = float(comDate)
         secondsperday = 86400  # 24*60*60
@@ -329,10 +337,16 @@ threadsafety = 1  # TODO -- find out whether this module is actually BETTER than
 
 apilevel = "2.0"  # String constant stating the supported DB API level.
 
-paramstyle = "qmark"  # the default parameter style
+paramstyle: "ParamStyle" = "qmark"  # the default parameter style
 
 # ------ control for an extension which may become part of DB API 3.0 ---
-accepted_paramstyles = ("qmark", "named", "format", "pyformat", "dynamic")
+accepted_paramstyles: "tuple[ParamStyle, ...]" = (
+    "qmark",
+    "named",
+    "format",
+    "pyformat",
+    "dynamic",
+)
 
 # ------------------------------------------------------------------------------------------
 # define similar types for generic conversion routines
@@ -379,7 +393,7 @@ adoRemainingTypes = (
 
 
 # this class is a trick to determine whether a type is a member of a related group of types. see PEP notes
-class DBAPITypeObject(object):
+class DBAPITypeObject:
     def __init__(self, valuesTuple):
         self.values = frozenset(valuesTuple)
 
@@ -390,28 +404,26 @@ class DBAPITypeObject(object):
         return other not in self.values
 
 
-"""This type object is used to describe columns in a database that are string-based (e.g. CHAR). """
+# -----------------------------------------------------------
+# type objects mandated by PEP 249: https://peps.python.org/pep-0249/#type-objects-and-constructors
 STRING = DBAPITypeObject(adoStringTypes)
-
-"""This type object is used to describe (long) binary columns in a database (e.g. LONG, RAW, BLOBs). """
+"""This type object is used to describe columns in a database that are string-based (e.g. CHAR). """
 BINARY = DBAPITypeObject(adoBinaryTypes)
-
-"""This type object is used to describe numeric columns in a database. """
+"""This type object is used to describe (long) binary columns in a database (e.g. LONG, RAW, BLOBs). """
 NUMBER = DBAPITypeObject(
     adoIntegerTypes + adoLongTypes + adoExactNumericTypes + adoApproximateNumericTypes
 )
-
-"""This type object is used to describe date/time columns in a database. """
-
+"""This type object is used to describe numeric columns in a database. """
 DATETIME = DBAPITypeObject(adoDateTimeTypes)
-"""This type object is used to describe the "Row ID" column in a database. """
+"""This type object is used to describe date/time columns in a database. """
 ROWID = DBAPITypeObject(adoRowIdTypes)
+"""This type object is used to describe the "Row ID" column in a database. """
 
 OTHER = DBAPITypeObject(adoRemainingTypes)
 
 # ------- utilities for translating python data types to ADO data types ---------------------------------
 typeMap = {
-    memoryViewType: adc.adVarBinary,
+    memoryview: adc.adVarBinary,
     float: adc.adDouble,
     type(None): adc.adEmpty,
     str: adc.adBSTR,
@@ -433,13 +445,13 @@ def pyTypeToADOType(d):
         if tp in dateconverter.types:
             return adc.adDate
         #  otherwise, attempt to discern the type by probing the data object itself -- to handle duck typing
-        if isinstance(d, StringTypes):
+        if isinstance(d, str):
             return adc.adBSTR
         if isinstance(d, numbers.Integral):
             return adc.adBigInt
         if isinstance(d, numbers.Real):
             return adc.adDouble
-        raise DataError('cannot convert "%s" (type=%s) to ADO' % (repr(d), tp))
+        raise DataError(f'cannot convert "{d!r}" (type={tp}) to ADO')
 
 
 # # # # # # # # # # # # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -447,16 +459,18 @@ def pyTypeToADOType(d):
 # ------------------------------------------------------------------------
 # variant type : function converting variant to Python value
 def variantConvertDate(v):
-    from . import dateconverter  # this function only called when adodbapi is running
+    # this function only called when adodbapi is running
+    from . import dateconverter
 
     return dateconverter.DateObjectFromCOMDate(v)
 
 
 def cvtString(variant):  # use to get old action of adodbapi v1 if desired
-    try:
-        return variant.ToString()
-    except:
-        pass
+    if sys.implementation.name == "ironpython":
+        try:
+            return variant.ToString()
+        except AttributeError:
+            pass
     return str(variant)
 
 
@@ -464,8 +478,7 @@ def cvtDecimal(variant):  # better name
     return _convertNumberWithCulture(variant, decimal.Decimal)
 
 
-def cvtNumeric(variant):  # older name - don't break old code
-    return cvtDecimal(variant)
+cvtNumeric = cvtDecimal  # older name - don't break old code
 
 
 def cvtFloat(variant):
@@ -483,20 +496,10 @@ def _convertNumberWithCulture(variant, f):
             pass
 
 
-def cvtInt(variant):
-    return int(variant)
-
-
-def cvtLong(variant):  # only important in old versions where long and int differ
-    return int(variant)
-
-
-def cvtBuffer(variant):
-    return bytes(variant)
-
-
-def cvtUnicode(variant):
-    return str(variant)
+cvtInt = int
+cvtLong = int  # only important in old versions where long and int differ
+cvtBuffer = bytes
+cvtUnicode = str
 
 
 def identity(x):
@@ -505,36 +508,37 @@ def identity(x):
 
 def cvtUnusual(variant):
     if verbose > 1:
-        sys.stderr.write("Conversion called for Unusual data=%s\n" % repr(variant))
-    if isinstance(variant, DateTime):  # COMdate or System.Date
-        from .adodbapi import (  # this will only be called when adodbapi is in use, and very rarely
-            dateconverter,
-        )
-
-        return dateconverter.DateObjectFromCOMDate(variant)
+        sys.stderr.write(f"Conversion called for Unusual data={variant!r}\n")
     return variant  # cannot find conversion function -- just give the data to the user
 
 
 def convert_to_python(variant, func):  # convert DB value into Python value
-    if isinstance(variant, NullTypes):  # IronPython Null or None
+    if isinstance(variant, NullTypes):  # IronPython DBNull or None
         return None
     return func(variant)  # call the appropriate conversion function
 
 
-class MultiMap(dict):  # builds a dictionary from {(sequence,of,keys) : function}
-    """A dictionary of ado.type : function -- but you can set multiple items by passing a sequence of keys"""
+# TODO: Make MultiMap generic
+class MultiMap(Dict[int, Callable[[Any], object]]):
+    # builds a dictionary from {(iterable,of,keys) : function}
+    """A dictionary of ado.type : function
+    -- but you can set multiple items by passing an iterable of keys"""
 
+    # builds a dictionary from {(iterable,of,keys) : function}
     # useful for defining conversion functions for groups of similar data types.
-    def __init__(self, aDict):
-        for k, v in list(aDict.items()):
+    def __init__(self, aDict: "Mapping[Iterable[int] | int, Callable[[Any], object]]"):
+        for k, v in aDict.items():
             self[k] = v  # we must call __setitem__
 
-    def __setitem__(self, adoType, cvtFn):
-        "set a single item, or a whole sequence of items"
-        try:  # user passed us a sequence, set them individually
+    def __setitem__(
+        self, adoType: "Iterable[int] | int", cvtFn: "Callable[[Any], object]"
+    ):
+        """set a single item, or a whole iterable of items"""
+        if isinstance(adoType, Iterable):
+            # user passed us an iterable, set them individually
             for type in adoType:
                 dict.__setitem__(self, type, cvtFn)
-        except TypeError:  # a single value fails attempt to iterate
+        else:
             dict.__setitem__(self, adoType, cvtFn)
 
 
@@ -557,11 +561,11 @@ variantConversions = MultiMap(
 )
 
 # # # # # classes to emulate the result of cursor.fetchxxx() as a sequence of sequences # # # # #
-# how my low level records are laid out: IronPython returns a two-dimensional array
-RS_ARRAY = 2
+# "an ENUM of how my low level records are laid out"
+RS_WIN_32, RS_ARRAY, RS_REMOTE = list(range(1, 4))
 
 
-class SQLrow(object):  # a single database row
+class SQLrow:  # a single database row
     # class to emulate a sequence, so that a column may be retrieved by either number or name
     def __init__(self, rows, index):  # "rows" is an _SQLrows object, index is which row
         self.rows = rows  # parent 'fetch' container object
@@ -571,10 +575,17 @@ class SQLrow(object):  # a single database row
         try:
             return self._getValue(self.rows.columnNames[name.lower()])
         except KeyError:
-            raise AttributeError('Unknown column name "{}"'.format(name))
+            raise AttributeError(f'Unknown column name "{name}"')
 
     def _getValue(self, key):  # key must be an integer
-        v = self.rows.ado_results[key, self.index]  # retrieve from two-dimensional array
+        if (
+            self.rows.recordset_format == RS_ARRAY
+        ):  # retrieve from two-dimensional array
+            v = self.rows.ado_results[key, self.index]
+        elif self.rows.recordset_format == RS_REMOTE:
+            v = self.rows.ado_results[self.index][key]
+        else:  # pywin32 - retrieve from tuple of tuples
+            v = self.rows.ado_results[key][self.index]
         if self.rows.converters is NotImplemented:
             return v
         return convert_to_python(v, self.rows.converters[key])
@@ -582,25 +593,28 @@ class SQLrow(object):  # a single database row
     def __len__(self):
         return self.rows.numberOfColumns
 
-    def __getitem__(self, key):  # used for row[key] type of value access
+    @overload
+    def __getitem__(self, key: "int | str") -> Any: ...
+    @overload
+    def __getitem__(self, key: slice) -> "Tuple[Any, ...]": ...
+    def __getitem__(self, key: "int | str | slice") -> Any:
+        """Used for row[key] type of value access"""
         if isinstance(key, int):  # normal row[1] designation
-            try:
-                return self._getValue(key)
-            except IndexError:
-                raise
+            return self._getValue(key)
         if isinstance(key, slice):
             indices = key.indices(self.rows.numberOfColumns)
             vl = [self._getValue(i) for i in range(*indices)]
             return tuple(vl)
         try:
-            return self._getValue(
-                self.rows.columnNames[key.lower()]
-            )  # extension row[columnName] designation
-        except (KeyError, TypeError):
-            er, st, tr = sys.exc_info()
-            raise er(
-                'No such key as "%s" in %s' % (repr(key), self.__repr__())
-            ).with_traceback(tr)
+            # extension row[columnName] designation
+            return self._getValue(self.rows.columnNames[key.lower()])
+        except (KeyError, TypeError) as er:
+            note = f'No such key as "{key!r}" in {self!r}'
+            if sys.version_info >= (3, 11):
+                er.add_note(note)
+                raise
+            else:
+                raise type(er)(note) from er
 
     def __iter__(self):
         return iter(self.__next__())
@@ -610,10 +624,10 @@ class SQLrow(object):  # a single database row
             yield self._getValue(n)
 
     def __repr__(self):  # create a human readable representation
-        taglist = sorted(list(self.rows.columnNames.items()), key=lambda x: x[1])
+        taglist = sorted(self.rows.columnNames.items(), key=lambda x: x[1])
         s = "<SQLrow={"
         for name, i in taglist:
-            s += name + ":" + repr(self._getValue(i)) + ", "
+            s += f"{name}:{self._getValue(i)!r}, "
         return s[:-2] + "}>"
 
     def __str__(self):  # create a pretty human readable representation
@@ -630,9 +644,9 @@ class SQLrow(object):  # a single database row
     # # # #
 
 
-class SQLrows(object):
+class SQLrows:
     # class to emulate a sequence for multiple rows using a container object
-    def __init__(self, ado_results, numberOfRows, cursor):
+    def __init__(self, ado_results, numberOfRows, cursor: "Cursor"):
         self.ado_results = ado_results  # raw result of SQL get
         try:
             self.recordset_format = cursor.recordset_format
@@ -649,7 +663,14 @@ class SQLrows(object):
     def __len__(self):
         return self.numberOfRows
 
-    def __getitem__(self, item):  # used for row or row,column access
+    @overload
+    def __getitem__(self, item: int) -> SQLrow: ...
+    @overload
+    def __getitem__(self, item: slice) -> "List[SQLrow]": ...
+    @overload
+    def __getitem__(self, item: "Tuple[int, int | str]") -> Any: ...
+    def __getitem__(self, item: "int | slice | Tuple[int, int | str]") -> object:
+        """Used for row or row,column access"""
         if not self.ado_results:
             return []
         if isinstance(item, slice):  # will return a list of row objects
@@ -662,8 +683,13 @@ class SQLrows(object):
                 try:
                     j = self.columnNames[j.lower()]  # convert named column to numeric
                 except KeyError:
-                    raise KeyError('adodbapi: no such column name as "%s"' % repr(j))
-            v = self.ado_results[j, i]  # retrieve from two-dimensional array
+                    raise KeyError(f"adodbapi: no such column name as {j!r}")
+            if self.recordset_format == RS_ARRAY:  # retrieve from two-dimensional array
+                v = self.ado_results[j, i]
+            elif self.recordset_format == RS_REMOTE:
+                v = self.ado_results[i][j]
+            else:  # pywin32 - retrieve from tuple of tuples
+                v = self.ado_results[j][i]
             if self.converters is NotImplemented:
                 return v
             return convert_to_python(v, self.converters[j])
@@ -683,14 +709,12 @@ class SQLrows(object):
     # # # # # functions to re-format SQL requests to other paramstyle requirements # # # # # # # # # #
 
 
-def changeNamedToQmark(
-    op,
-):  # convert from 'named' paramstyle to ADO required '?'mark parameters
+def changeNamedToQmark(op: str):
+    """Convert from 'named' paramstyle to ADO required '?'mark parameters"""
     outOp = ""
     outparms = []
-    chunks = op.split(
-        "'"
-    )  # quote all literals -- odd numbered list results are literals.
+    # quote all literals -- odd numbered list results are literals.
+    chunks = op.split("'")
     inQuotes = False
     for chunk in chunks:
         if inQuotes:  # this is inside a quote
@@ -706,7 +730,7 @@ def changeNamedToQmark(
                 try:
                     chunk = sp[1]
                 except IndexError:
-                    chunk = None
+                    chunk = ""
                 if chunk:  # there was a parameter - parse it out
                     i = 0
                     c = chunk[0]
@@ -725,20 +749,17 @@ def changeNamedToQmark(
     return outOp, outparms
 
 
-def changeFormatToQmark(
-    op,
-):  # convert from 'format' paramstyle to ADO required '?'mark parameters
+def changeFormatToQmark(op: str):
+    """Convert from 'format' paramstyle to ADO required '?'mark parameters"""
     outOp = ""
-    outparams = []
-    chunks = op.split(
-        "'"
-    )  # quote all literals -- odd numbered list results are literals.
+    outparams: list[str] = []
+    # quote all literals -- odd numbered list results are literals.
+    chunks = op.split("'")
     inQuotes = False
     for chunk in chunks:
         if inQuotes:
-            if (
-                outOp != "" and chunk == ""
-            ):  # he used a double apostrophe to quote one apostrophe
+            if outOp != "" and chunk == "":
+                # he used a double apostrophe to quote one apostrophe
                 outOp = outOp[:-1]  # so take one away
             else:
                 outOp += "'" + chunk + "'"  # else pass the quoted string as is.
@@ -752,12 +773,12 @@ def changeFormatToQmark(
                             s, chunk = sp[1].split(")s", 1)  # find the ')s'
                         except ValueError:
                             raise ProgrammingError(
-                                'Pyformat SQL has incorrect format near "%s"' % chunk
+                                f'Pyformat SQL has incorrect format near "{chunk}"'
                             )
                         outparams.append(s)
                         outOp += "?"  # put in the Qmark
                     else:
-                        chunk = None
+                        chunk = ""
             else:  # proper '%s' format
                 sp = chunk.split("%s")  # make each %s
                 outOp += "?".join(sp)  # into ?

@@ -2,51 +2,36 @@ adodbapi
 ========
 
 A Python DB-API 2.0 (PEP 249) module that makes it easy to use Microsoft ADO
-for connecting with databases and other data sources, for **IronPython 3**.
+for connecting with databases and other data sources, on **CPython** and on **IronPython 3**.
 
-.. important::
-
-   **This package (adodbapi 2.6.x on PyPI) is for IronPython only.**
-
-   On CPython, adodbapi is part of pywin32. Do not install this package on CPython;
-   install pywin32 instead::
-
-       pip install pywin32
-
-   Installing or importing this package on CPython stops with an error message
-   that says the same.
+* On CPython, adodbapi reaches ADO through COM, using pywin32 (installed as a dependency).
+* On IronPython 3, adodbapi reaches ADO through .NET COM interop.
 
 Which adodbapi?
 ---------------
 
-adodbapi now comes in three lines, with separate version numbers:
-
 =========================  ==========  =========================================================
 Package                    Versions    For
 =========================  ==========  =========================================================
-``adodbapi`` (this page)   2.6.x       IronPython 3, using ADO through COM
-pywin32                    2.7 and up  CPython: adodbapi is included in pywin32
+``adodbapi`` (this page)   2.6.x       CPython and IronPython 3, using ADO through COM
 ``adodbapi-ironpython``    3.x         IronPython 3, using ADO.NET with OLE DB or ODBC
 =========================  ==========  =========================================================
-
-The adodbapi included in pywin32 is not installed from this page: ``pip install pywin32``
-installs it, and pip keeps the two apart.
 
 Installation
 ------------
 
-* **IronPython 3.4 or higher, on Windows:** ::
+* **CPython, on Windows:** ::
+
+      pip install adodbapi
+
+* **IronPython 3, on Windows:** ::
 
       ipy -m pip install adodbapi
-
-* **CPython:** install pywin32 (``pip install pywin32``), which includes adodbapi.
 
 Bug reports
 -----------
 
-* **IronPython:** https://github.com/vernondcole/adodbapi-ironpython/issues
-  (IronPython bug tracking has moved there from SourceForge.)
-* **CPython (pywin32):** https://github.com/mhammond/pywin32/issues
+* https://github.com/vernondcole/adodbapi-ironpython/issues
 
 Features
 --------
@@ -83,6 +68,13 @@ or::
 
 Release notes
 -------------
+
+3.0.0
+~~~~~
+
+* One distribution for CPython and IronPython 3: the CPython code paths are back.
+  On CPython, pywin32 is installed as a dependency, for COM support.
+* Requires CPython 3.9+ (with pywin32 312+), or IronPython 3.4+.
 
 2.6.4
 ~~~~~

@@ -1,11 +1,9 @@
-#!/usr/bin/env python
 """Configure this in order to run the testcases."""
 
 import os
 import shutil
+import sys
 import tempfile
-
-__version__ = "2.6.0.8"
 
 
 def maketemp():
@@ -30,16 +28,17 @@ def cleanup(testfolder, mdb_name):
         pass  # test package not present
 
 
+_root_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir)
+
+
 def find_ado_path():
-    adoName = os.path.normpath(os.getcwd() + "/../../adodbapi.py")
-    adoPackage = os.path.dirname(adoName)
-    return adoPackage
+    return os.path.normpath(_root_path)
 
 
 # make a new package directory for the test copy of ado
 def makeadopackage(testfolder):
-    adoName = os.path.normpath(os.getcwd() + "/../adodbapi.py")
-    adoPath = os.path.dirname(adoName)
+    adoPath = os.path.normpath(os.path.join(_root_path, "adodbapi"))
+    adoName = os.path.join(adoPath, "adodbapi.py")
     if os.path.exists(adoName):
         newpackage = os.path.join(testfolder, "adodbapi")
         try:
@@ -61,16 +60,17 @@ def makelocaldb(server, database):
     import adodbapi
 
     conn = adodbapi.connect(
-        "Provider=MSOLEDBSQL;Data Source=%s;Integrated Security=SSPI;Initial Catalog=master"
-        % server,
+        f"Provider=MSOLEDBSQL;Data Source={server};Integrated Security=SSPI;Initial Catalog=master",
         autocommit=True,  # CREATE DATABASE cannot run inside a transaction
     )
     try:
         crsr = conn.cursor()
         crsr.execute("SELECT DB_ID(?)", [database])
-        if crsr.fetchone()[0] is None:
-            print("    ...Creating database %s on %s" % (database, server))
-            crsr.execute("CREATE DATABASE [%s]" % database.replace("]", "]]"))
+        row = crsr.fetchone()
+        if row is None or row[0] is None:
+            print(f"    ...Creating database {database} on {server}")
+            quoted = database.replace("]", "]]")
+            crsr.execute(f"CREATE DATABASE [{quoted}]")
     finally:
         conn.close()
 
@@ -84,21 +84,38 @@ def makemdb(testfolder, mdb_name):
     if os.path.isfile(_accessdatasource):
         print("using JET database=", _accessdatasource)
     else:
-        from System import Activator, Type  # IronPython: DAO through .NET COM interop
-
         # Create a brand-new database - what is the story with these?
         dbe = None
         for suffix in (".36", ".35", ".30"):
             try:
-                dbe = Activator.CreateInstance(Type.GetTypeFromProgID("DAO.DBEngine" + suffix))
+                if sys.implementation.name == "ironpython":
+                    # DAO through .NET COM interop
+                    from System import Activator, Type
+
+                    dbe = Activator.CreateInstance(
+                        Type.GetTypeFromProgID("DAO.DBEngine" + suffix)
+                    )
+                else:
+                    from win32com.client.gencache import EnsureDispatch
+
+                    dbe = EnsureDispatch("DAO.DBEngine" + suffix)
                 break
             except:
                 pass
         if dbe:
             print("    ...Creating ACCESS db at " + _accessdatasource)
-            newdb = dbe.CreateDatabase(
-                _accessdatasource, ";LANGID=0x0409;CP=1252;COUNTRY=0"  # dbLangGeneral
-            )
+            if sys.implementation.name == "ironpython":
+                newdb = dbe.CreateDatabase(
+                    _accessdatasource,
+                    ";LANGID=0x0409;CP=1252;COUNTRY=0",  # dbLangGeneral
+                )
+            else:
+                from win32com.client import constants
+
+                workspace = dbe.Workspaces(0)
+                newdb = workspace.CreateDatabase(
+                    _accessdatasource, constants.dbLangGeneral, constants.dbVersion40
+                )
             newdb.Close()
         else:
             print("    ...copying test ACCESS db to " + _accessdatasource)

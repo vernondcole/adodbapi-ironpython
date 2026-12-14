@@ -1,19 +1,21 @@
-"""is64bit.Python() --> boolean value of detected Python word size. is64bit.os() --> os build version"""
-
 import sys
 
 
 def Python():
-    import System  # IronPython
+    """boolean value of detected Python word size."""
+    if sys.implementation.name == "ironpython":
+        import System
 
-    return System.IntPtr.Size == 8
+        return System.IntPtr.Size == 8
+    return sys.maxsize > 2147483647
 
 
 def os():
+    """boolean value of detected OS word size (True for a 64-bit OS, even under 32-bit Python)."""
     import platform
 
     pm = platform.machine()
-    if pm != ".." and pm.endswith("64"):  # recent Python (not Iron)
+    if pm != ".." and pm.endswith("64"):  # recent 64 bit Python
         return True
     else:
         import os
@@ -21,10 +23,9 @@ def os():
         if "PROCESSOR_ARCHITEW6432" in os.environ:
             return True  # 32 bit program running on 64 bit Windows
         try:
-            return os.environ["PROCESSOR_ARCHITECTURE"].endswith(
-                "64"
-            )  # 64 bit Windows 64 bit program
-        except (IndexError, KeyError):
+            # 64 bit Windows 64 bit program
+            return os.environ["PROCESSOR_ARCHITECTURE"].endswith("64")
+        except KeyError:
             pass  # not Windows
         try:
             return "64" in platform.architecture()[0]  # this often works in Linux

@@ -1,4 +1,3 @@
-#!/usr/bin/env python
 # Vendored from https://github.com/baztian/dbapi-compliance, keep it comparable to upstream
 """Python DB API 2.0 driver compliance unit test suite.
 
@@ -108,16 +107,17 @@ class DatabaseAPI20Test(unittest.TestCase):
     """
 
     if TYPE_CHECKING:
-        import adodbapi
-
-        driver = adodbapi
-        """The self.driver module.
-        This should be the module where the 'connect' method is to be found."""
+        # This should be set by the TestCase subclass,
+        # we're just pretending it's always adodbapi module here
+        # for static-typing purposes.
+        import adodbapi as driver
     else:
+        # The self.driver module. This should be the module where the 'connect'
+        # method is to be found
         driver = None
-    connect_args: "ClassVar[tuple[str, ...]]" = ()  # quoted: IronPython evaluates class annotations
+    connect_args: ClassVar[tuple[str, ...]] = ()
     """List of arguments to pass to connect"""
-    connect_kw_args: "ClassVar[dict[str, Any]]" = {}
+    connect_kw_args: ClassVar[dict[str, Any]] = {}
     """Keyword arguments for connect"""
     table_prefix = "dbapi20test_"
     """If you need to specify a prefix for tables"""
@@ -141,7 +141,6 @@ class DatabaseAPI20Test(unittest.TestCase):
         """self.drivers should override this method to perform required setup
         if any is necessary, such as creating the database.
         """
-        pass
 
     def tearDown(self):
         """self.drivers should override this method to perform required cleanup
@@ -293,6 +292,8 @@ class DatabaseAPI20Test(unittest.TestCase):
                 "statement that can return no rows (such as DDL)",
             )
             cur.execute("select name from %sbooze" % self.table_prefix)
+            if cur.description is None:
+                self.fail("cursor.description should be set after a select")
             self.assertEqual(
                 len(cur.description), 1, "cursor.description describes too many columns"
             )
@@ -394,7 +395,7 @@ class DatabaseAPI20Test(unittest.TestCase):
         self.assertRaises(self.driver.Error, con.commit)
 
         # connection.close should raise an Error if called more than once
-        #!!! reasonable persons differ about the usefulness of this test and this feature !!!
+        # !!! reasonable persons differ about the usefulness of this test and this feature !!!
         if TEST_FOR_NON_IDEMPOTENT_CLOSE:
             self.assertRaises(self.driver.Error, con.close)
         else:
@@ -562,6 +563,8 @@ class DatabaseAPI20Test(unittest.TestCase):
 
             cur.execute("select name from %sbooze" % self.table_prefix)
             r = cur.fetchone()
+            if r is None:
+                self.fail("cursor.fetchone should have retrieved a single row")
             self.assertEqual(
                 len(r), 1, "cursor.fetchone should have retrieved a single row"
             )
@@ -577,7 +580,7 @@ class DatabaseAPI20Test(unittest.TestCase):
         finally:
             con.close()
 
-    samples = [
+    samples: ClassVar = [
         "Carlton Cold",
         "Carlton Draft",
         "Mountain Goat",
@@ -658,7 +661,7 @@ class DatabaseAPI20Test(unittest.TestCase):
             rows.sort()
 
             # Make sure we get the right data back out
-            for i in range(0, 6):
+            for i in range(6):
                 self.assertEqual(
                     rows[i],
                     self.samples[i],
@@ -715,7 +718,7 @@ class DatabaseAPI20Test(unittest.TestCase):
             )
             rows = [r[0] for r in rows]
             rows.sort()
-            for i in range(0, len(self.samples)):
+            for i in range(len(self.samples)):
                 self.assertEqual(
                     rows[i], self.samples[i], "cursor.fetchall retrieved incorrect rows"
                 )
@@ -762,13 +765,15 @@ class DatabaseAPI20Test(unittest.TestCase):
             self.assertEqual(
                 len(rows56), 2, "fetchall returned incorrect number of rows"
             )
+            if rows1 is None or rows4 is None:
+                self.fail("fetchone returned no row")
 
             rows = [rows1[0]]
             rows.extend([rows23[0][0], rows23[1][0]])
             rows.append(rows4[0])
             rows.extend([rows56[0][0], rows56[1][0]])
             rows.sort()
-            for i in range(0, len(self.samples)):
+            for i in range(len(self.samples)):
                 self.assertEqual(
                     rows[i], self.samples[i], "incorrect data retrieved or inserted"
                 )

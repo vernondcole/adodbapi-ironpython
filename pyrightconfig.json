@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/pyright/main/packages/vscode-pyright/schemas/pyrightconfig.schema.json",
+  "include": [
+    "adodbapi",
+    "test",
+    "examples"
+  ],
+  "typeCheckingMode": "standard",
+  // Needs to be set for non-Windows CI runners
+  "pythonPlatform": "Windows",
+  // The tests and examples import each other as top-level modules
+  "extraPaths": [
+    "test"
+  ],
+  // Stubs for IronPython's .NET modules (System, clr)
+  "stubPath": "typings",
+  // Keep it simple by allowing both mypy and pyright to use `type: ignore`
+  "enableTypeIgnoreComments": true,
+  // Too many false-positives from try-finally-try nested blocks,
+  // and from names only imported on IronPython or only on CPython
+  "reportPossiblyUnboundVariable": "none",
+  // pywin32 isn't installable on non-Windows CI runners, its types come from types-pywin32
+  "reportMissingModuleSource": "none",
+}

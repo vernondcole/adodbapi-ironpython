@@ -1,0 +1,65 @@
+[build-system]
+requires = ["uv_build >=0.13.13,<0.14"]
+build-backend = "uv_build"
+
+[project]
+name = "adodbapi"
+# adodbapi.__version__ reads it from the installed package's metadata
+version = "3.0.0"
+description = "A pure Python package implementing PEP 249 DB-API using Microsoft ADO, for CPython and IronPython 3."
+readme = { file = "readme.rst", content-type = "text/x-rst" }
+# 3.4 for IronPython 3.4. CPython needs 3.9+, through the pywin32 requirement.
+requires-python = ">=3.4, !=3.5.*, !=3.6.*, !=3.7.*, !=3.8.*"
+license = "LGPL-2.1-or-later"
+license-files = ["license.txt"]
+authors = [{ name = "Henrik Ekelund, Vernon Cole, et.al.", email = "vernondcole@gmail.com" }]
+maintainers = [{ name = "Vernon Cole", email = "vernondcole@gmail.com" }]
+keywords = ["database", "ado", "odbc", "dbapi", "db-api", "Microsoft", "SQL"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: Implementation :: CPython",
+  "Programming Language :: Python :: Implementation :: IronPython",
+  "Programming Language :: SQL",
+  "Topic :: Database",
+  "Topic :: Software Development",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = [
+  # IronPython reaches ADO through .NET COM interop. Other implementations use pywin32's COM support.
+  # pywin32 312 and older still include their own copy of adodbapi, which overwrites this one.
+  # TODO: As soon as it's released, require the first pywin32 version without adodbapi.
+  "pywin32 >=312; implementation_name != 'ironpython' and sys_platform == 'win32'",
+  # For adodbapi.__version__ on IronPython 3.4: importlib.metadata is new in Python 3.8
+  "importlib_metadata; python_version < '3.8'",
+]
+
+[project.urls]
+Homepage = "https://github.com/vernondcole/adodbapi-ironpython"
+"Bug Tracker" = "https://github.com/vernondcole/adodbapi-ironpython/issues"
+SourceForge = "https://sourceforge.net/projects/adodbapi"
+
+# What requires-python can't express: CPython 3.9+ or IronPython 3.4+
+[tool.uv]
+required-version = ">=0.13.4" # https://github.com/astral-sh/uv/security/advisories/GHSA-hq85-5cpj-mr62
+exclude-newer = "1 week"
+environments = ["python_version >= '3.9'", "python_version < '3.9' and implementation_name == 'ironpython'"]
+
+[tool.uv.build-backend]
+module-root = ""
+# Also ship the tests and examples in the sdist, as the setup.py sdist did
+source-include = ["examples/**", "test/**", "quick_reference.md"]
+
+# Each checker's newest version for the Pythons it installs on
+[dependency-groups]
+checkers = ["ruff ==0.17.6; python_version >= '3.7'"]
+type-checkers = [
+  "mypy ==2.4.*; python_version >= '3.10'",
+  "mypy ==1.19.*; python_version >= '3.9' and python_version < '3.10'",
+  "pyright ==1.1.414; python_version >= '3.7'",
+  "types-pywin32; python_version >= '3.7'",
+]
+dev = [{ include-group = "checkers" }, { include-group = "type-checkers" }]
